@@ -1,0 +1,182 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  }
+}
+
+
+html,
+body,
+#root {
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  background-color: #0b1120;
+  color: #0f172a;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Adaptive layout: prevent horizontal overflow across all screens */
+.sispol-main {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
+.sispol-main .overflow-x-auto {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.sispol-main table {
+  width: 100%;
+}
+
+.sispol-main th,
+.sispol-main td {
+  overflow-wrap: break-word;
+}
+
+/* Compact padding on medium/laptop viewports */
+@media (min-width: 900px) and (max-width: 1360px) {
+  .sispol-main th,
+  .sispol-main td {
+    padding: 0.6rem 0.65rem;
+    font-size: 0.75rem;
+  }
+}
+
+/* Phone & Tablet (< 900px): stack wide tables into clean vertical cards so zero sideways scroll is needed */
+@media (max-width: 899px) {
+  .sispol-main table.sispol-card-table {
+    display: block;
+    width: 100%;
+  }
+
+  .sispol-main table.sispol-card-table thead {
+    display: none;
+  }
+
+  .sispol-main table.sispol-card-table tbody {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    padding: 0.5rem;
+    width: 100%;
+  }
+
+  .sispol-main table.sispol-card-table tbody tr {
+    display: block;
+    width: 100%;
+    border: 1px solid #e2e8f0;
+    border-radius: 0.875rem;
+    padding: 0.35rem 0.75rem;
+    background-color: #ffffff;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  }
+
+  .dark .sispol-main table.sispol-card-table tbody tr {
+    border-color: #1e293b;
+    background-color: #0f172a;
+  }
+
+  .sispol-main table.sispol-card-table tbody td {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 0.75rem;
+    width: 100%;
+    padding: 0.5rem 0 !important;
+    text-align: right !important;
+    border-bottom: 1px dashed #e2e8f0;
+  }
+
+  .dark .sispol-main table.sispol-card-table tbody td {
+    border-bottom-color: #1e293b;
+  }
+
+  .sispol-main table.sispol-card-table tbody td:last-child {
+    border-bottom: none;
+    justify-content: flex-end;
+  }
+
+  .sispol-main table.sispol-card-table tbody td[data-label]::before {
+    content: attr(data-label);
+    flex: 0 0 38%;
+    text-align: left;
+    font-size: 0.65rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #64748b;
+    padding-top: 0.1rem;
+  }
+
+  .dark .sispol-main table.sispol-card-table tbody td[data-label]::before {
+    color: #94a3b8;
+  }
+
+  .sispol-main table.sispol-card-table tbody td[colspan]::before {
+    display: none;
+  }
+
+  .sispol-main table.sispol-card-table tbody td[colspan] {
+    display: block;
+    text-align: center !important;
+  }
+}
+
+/* Responsive Numerario Grid */
+.numerario-grid {
+  display: grid;
+  gap: 0.25rem;
+  width: 100%;
+  grid-template-columns: repeat(auto-fill, minmax(46px, 1fr));
+}
+
+@media (min-width: 1280px) {
+  .numerario-grid {
+    grid-template-columns: repeat(var(--num-cols, 20), minmax(0, 1fr));
+  }
+}
+
+/* Custom scrollbar for dense tables and panels */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+/* Print utilities */
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  .print-only {
+    display: block !important;
+  }
+  body {
+    background: white !important;
+    color: black !important;
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "id": "/",
+  "name": "S.I.S.D.I.F. - División Informática Forense",
+  "short_name": "S.I.S.D.I.F.",
+  "description": "Sistema de Gestión Operativa y Pericial - Dirección General Policía Científica • División Informática Forense",
+  "theme_color": "#0284c7",
+  "background_color": "#020617",
+  "display": "standalone",
+  "orientation": "any",
+  "start_url": "/",
+  "scope": "/",
+  "icons": [
+    {
+      "src": "/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

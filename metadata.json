@@ -1,0 +1,8 @@
+{
+  "name": "SIS-DIF",
+  "description": "Plataforma integral para dependencias policiales: gestión de personal, expedientes y evidencias, casos falta de oficio, parque automotor, recargos y respaldos.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

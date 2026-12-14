@@ -1,0 +1,459 @@
+import React, { useState, useMemo, useEffect } from 'react';
+import {
+  Settings,
+  Plus,
+  Trash2,
+  Tag,
+  Shield,
+  Search,
+  Filter,
+  Archive,
+  Clock,
+  AlertTriangle,
+  CheckCircle2,
+  Save
+} from 'lucide-react';
+import { DynamicCatalog, InstitutionalConfig } from '../../types/sgp';
+import { sgpManager, db } from '../../db/dexieDb';
+import { MembreteEditorModule } from './MembreteEditorModule';
+import { usePermissions } from '../../context/PermissionsContext';
+
+interface CatalogsModuleProps {
+  catalogs: DynamicCatalog[];
+  institutionalConfig: InstitutionalConfig;
+  delegacionId?: number;
+  onNavigate?: (module: string) => void;
+  onRefresh: () => void;
+}
+
+const REQUIRED_CATEGORIES: { id: string; label: string }[] = [
+  { id: 'Juzgado', label: 'Juzgados / Fiscalías' },
+  { id: 'Requerimiento', label: 'Requerimientos' },
+  { id: 'Oficio', label: 'Tipos de Oficio' },
+  { id: 'Jerarquias', label: 'Jerarquías Policiales' },
+  { id: 'ElementoTipo', label: 'Tipos de Elemento' },
+  { id: 'MarcaElemento', label: 'Marcas de Elemento' },
+  { id: 'TareaPericial', label: 'Tareas Periciales de Elementos' },
+  { id: 'Tarea Realizada', label: 'Tareas Realizadas de Expedientes' }
+];
+
+export const CatalogsModule: React.FC<CatalogsModuleProps> = ({
+  catalogs,
+  institutionalConfig,
+  delegacionId = 1,
+  onNavigate,
+  onRefresh
+}) => {
+  const perms = usePermissions();
+  const [activeTab, setActiveTab] = useState<'catalogos' | 'membrete'>('catalogos');
+  const [activeCategory, setActiveCategory] = useState<string>('Juzgado');
+  const [newValue, setNewValue] = useState('');
+  const [searchItem, setSearchItem] = useState('');
+  const [showFilters, setShowFilters] = useState(true);
+
+  // Configurable deadlines for Expediente / Informe Pericial
+  const [diasParaInforme, setDiasParaInforme] = useState<number>(
+    institutionalConfig.diasParaInforme ?? 10
+  );
+  const [diasAlertaProximo, setDiasAlertaProximo] = useState<number>(
+    institutionalConfig.diasAlertaProximo ?? 3
+  );
+  const [isSavingPlazo, setIsSavingPlazo] = useState(false);
+  const [plazoSavedMsg, setPlazoSavedMsg] = useState<string | null>(null);
+  const [plazoErrorMsg, setPlazoErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    setDiasParaInforme(institutionalConfig.diasParaInforme ?? 10);
+    setDiasAlertaProximo(institutionalConfig.diasAlertaProximo ?? 3);
+  }, [institutionalConfig.diasParaInforme, institutionalConfig.diasAlertaProximo]);
+
+  const activeCategoryLabel =
+    REQUIRED_CATEGORIES.find((c) => c.id === activeCategory)?.label || activeCategory;
+
+  // Active Category Items filtered by search
+  const allCategoryItems = useMemo(() => {
+    return catalogs.filter((c) => c.category === activeCategory);
+  }, [catalogs, activeCategory]);
+
+  const items = useMemo(() => {
+    if (!searchItem.trim()) return allCategoryItems;
+    const q = searchItem.toLowerCase().trim();
+    return allCategoryItems.filter((c) => String(c.value ?? '').toLowerCase().includes(q));
+  }, [allCategoryItems, searchItem]);
+
+  const handleAddItem = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!perms.canCreate) return;
+    if (!newValue.trim()) return;
+
+    try {
+      await sgpManager.addDynamicCatalog({
+        category: activeCategory,
+        value: newValue.trim()
+      });
+      setNewValue('');
+      await onRefresh();
+    } catch (err: any) {
+      setPlazoErrorMsg(err?.message || 'No se pudo agregar la opción al catálogo.');
+    }
+  };
+
+  const handleDeleteItem = async (id?: number) => {
+    if (!perms.canDelete) return;
+    if (!id) return;
+    try {
+      await sgpManager.deleteDynamicCatalog(id);
+      await onRefresh();
+    } catch (err: any) {
+      setPlazoErrorMsg(err?.message || 'No se pudo eliminar la opción del catálogo.');
+    }
+  };
+
+  const handleSavePlazos = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (perms.readOnly || (!perms.canEdit && !perms.canCreate)) return;
+    setPlazoErrorMsg(null);
+    setPlazoSavedMsg(null);
+
+    const parsedInforme = Math.max(1, Math.min(365, Math.round(Number(diasParaInforme) || 10)));
+    const parsedProximo = Math.max(0, Math.min(parsedInforme, Math.round(Number(diasAlertaProximo) ?? 3)));
+
+    setIsSavingPlazo(true);
+    try {
+      await sgpManager.saveInstitutionalConfig(
+        {
+          ...institutionalConfig,
+          diasParaInforme: parsedInforme,
+          diasAlertaProximo: parsedProximo
+        },
+        delegacionId
+      );
+      setDiasParaInforme(parsedInforme);
+      setDiasAlertaProximo(parsedProximo);
+      setPlazoSavedMsg(
+        `Plazo configurado: ${parsedInforme} días hábiles/corridos para informe y alerta próxima a ${parsedProximo} día(s).`
+      );
+      setTimeout(() => setPlazoSavedMsg(null), 4000);
+      onRefresh();
+    } catch (err: any) {
+      setPlazoErrorMsg(err?.message || 'No se pudo guardar la configuración de plazos.');
+    } finally {
+      setIsSavingPlazo(false);
+    }
+  };
+
+  const canModifyConfig = !perms.readOnly && (perms.canEdit || perms.canCreate);
+
+  return (
+    <div className="space-y-6">
+      {/* Top Header & Tab Navigation */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200 dark:border-slate-800">
+        <div>
+          <h1 className="text-xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
+            <Settings className="w-6 h-6 text-blue-600" />
+            <span>Configuración, Plazos & Catálogos Dinámicos</span>
+          </h1>
+          <p className="text-xs text-slate-500">
+            Parámetros de vencimiento de informes periciales, gestión de las {REQUIRED_CATEGORIES.length} categorías activas y membrete oficial D.I.F.
+          </p>
+        </div>
+
+        {/* Tab Buttons */}
+        <div className="flex flex-wrap items-center gap-2 p-1 bg-slate-200 dark:bg-slate-800 rounded-xl">
+          <button
+            type="button"
+            onClick={() => setActiveTab('catalogos')}
+            className={`flex items-center gap-2 px-4 py-2 text-xs font-bold rounded-lg transition-all ${
+              activeTab === 'catalogos'
+                ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-xs'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            <Tag className="w-4 h-4" />
+            <span>Plazos & Catálogos</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('membrete')}
+            className={`flex items-center gap-2 px-4 py-2 text-xs font-bold rounded-lg transition-all ${
+              activeTab === 'membrete'
+                ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-xs'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            <Shield className="w-4 h-4" />
+            <span>Membrete Oficial</span>
+          </button>
+          {onNavigate && (
+            <button
+              type="button"
+              onClick={() => onNavigate('respaldos')}
+              className="flex items-center gap-2 px-4 py-2 text-xs font-bold rounded-lg text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-white/50 dark:hover:bg-slate-700/50 transition-all"
+            >
+              <Archive className="w-4 h-4 text-rose-500" />
+              <span>Depuración & Respaldos por Período</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {activeTab === 'membrete' ? (
+        <MembreteEditorModule
+          institutionalConfig={institutionalConfig}
+          onRefresh={onRefresh}
+        />
+      ) : (
+        <div className="max-w-5xl mx-auto space-y-6">
+          {/* Plazos de Informes Periciales & Reglas de Vencimiento */}
+          <form
+            onSubmit={handleSavePlazos}
+            className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs space-y-4"
+          >
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-3">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 rounded-xl bg-blue-600/10 text-blue-600 dark:text-blue-400">
+                  <Clock className="w-5 h-5" />
+                </div>
+                <div>
+                  <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                    Plazos de Confección de Informes y Semáforo de Vencimientos
+                  </h2>
+                  <p className="text-[11px] text-slate-500">
+                    Define la cantidad de días predeterminada al ingresar un expediente y el umbral de alerta antes del vencimiento.
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 text-[11px] font-semibold">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-red-50 dark:bg-red-950/60 text-red-700 dark:text-red-300 border border-red-200 dark:border-red-800">
+                  <span className="w-2 h-2 rounded-full bg-red-600" />
+                  Vencido: Rojo
+                </span>
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-orange-50 dark:bg-orange-950/60 text-orange-700 dark:text-orange-300 border border-orange-200 dark:border-orange-800">
+                  <span className="w-2 h-2 rounded-full bg-orange-500" />
+                  Próximo: Naranja
+                </span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  Días para hacer el Informe
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={365}
+                  disabled={!canModifyConfig}
+                  value={diasParaInforme}
+                  onChange={(e) => setDiasParaInforme(Math.max(1, Number(e.target.value) || 1))}
+                  className="w-full px-3.5 py-2.5 text-sm font-mono font-bold tabular-nums rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-60"
+                />
+                <span className="text-[10px] text-slate-400 mt-1 block">
+                  Plazo general aplicado automáticamente a todos los expedientes activos del sistema.
+                </span>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  Días previos para alerta Próximo a Vencer en naranja
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={60}
+                  disabled={!canModifyConfig}
+                  value={diasAlertaProximo}
+                  onChange={(e) => setDiasAlertaProximo(Math.max(0, Number(e.target.value) || 0))}
+                  className="w-full px-3.5 py-2.5 text-sm font-mono font-bold tabular-nums rounded-xl border border-orange-300 dark:border-orange-700 bg-orange-50/40 dark:bg-orange-950/20 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-orange-500 disabled:opacity-60"
+                />
+                <span className="text-[10px] text-slate-400 mt-1 block">
+                  Expedientes con 0 a {diasAlertaProximo} días restantes se marcan en naranja; superado el plazo, en rojo.
+                </span>
+              </div>
+
+              <div className="flex flex-col justify-end">
+                {canModifyConfig && (
+                  <button
+                    type="submit"
+                    disabled={isSavingPlazo}
+                    className="w-full flex items-center justify-center gap-2 px-5 py-2.5 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-xs transition-all disabled:opacity-50"
+                  >
+                    <Save className="w-4 h-4" />
+                    <span>{isSavingPlazo ? 'Guardando...' : 'Guardar Plazos del Sistema'}</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {plazoSavedMsg && (
+              <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-xs text-emerald-700 dark:text-emerald-300 flex items-center gap-2 font-semibold">
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                <span>{plazoSavedMsg}</span>
+              </div>
+            )}
+            {plazoErrorMsg && (
+              <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-xs text-rose-700 dark:text-rose-300 flex items-center gap-2 font-semibold">
+                <AlertTriangle className="w-4 h-4 shrink-0" />
+                <span>{plazoErrorMsg}</span>
+              </div>
+            )}
+          </form>
+
+          {/* Dynamic Catalogs Editor */}
+          <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs space-y-6">
+            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+              <div className="flex items-center gap-2">
+                <Tag className="w-5 h-5 text-blue-600" />
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                      Catálogos Dinámicos · {REQUIRED_CATEGORIES.length} Categorías Activas
+                    </h2>
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800">
+                      División Informática Forense
+                    </span>
+                  </div>
+                  <span className="text-[11px] text-slate-400">
+                    Valores sincronizados exclusivamente con los selectores vigentes de Expedientes, Elementos Peritados y Personal.
+                  </span>
+                </div>
+              </div>
+              <span className="px-2.5 py-1 text-xs font-bold tabular-nums rounded-md bg-blue-50 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300">
+                {items.length} opciones en «{activeCategoryLabel}»
+              </span>
+            </div>
+
+            {/* Category Selector */}
+            <div className="space-y-2">
+              <label className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                Categorías del Sistema
+              </label>
+              <div className="flex flex-wrap gap-1.5 p-2 bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-slate-200 dark:border-slate-700/60">
+                {REQUIRED_CATEGORIES.map((cat) => {
+                  const catCount = catalogs.filter((c) => c.category === cat.id).length;
+                  return (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() => setActiveCategory(cat.id)}
+                      className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-all flex items-center gap-1.5 ${
+                        activeCategory === cat.id
+                          ? 'bg-blue-600 text-white shadow-xs'
+                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 hover:bg-slate-200 dark:hover:bg-slate-700'
+                      }`}
+                    >
+                      <span>{cat.label}</span>
+                      <span
+                        className={`text-[10px] font-mono tabular-nums px-1.5 py-0.2 rounded ${
+                          activeCategory === cat.id
+                            ? 'bg-blue-700 text-white'
+                            : 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
+                        }`}
+                      >
+                        {catCount}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Add item input */}
+            {perms.canCreate && (
+              <form onSubmit={handleAddItem} className="flex gap-2">
+                <input
+                  type="text"
+                  value={newValue}
+                  onChange={(e) => setNewValue(e.target.value)}
+                  placeholder={`Agregar nuevo elemento al catálogo "${activeCategoryLabel}"...`}
+                  className="flex-1 px-4 py-2.5 text-xs rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
+                <button
+                  type="submit"
+                  className="flex items-center gap-1.5 px-5 py-2.5 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-xs transition-colors shrink-0"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>Añadir a Catálogo</span>
+                </button>
+              </form>
+            )}
+
+            {/* Search Filter for Catalog Items */}
+            <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+              <div className="flex items-center justify-between text-xs">
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowFilters(!showFilters)}
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 font-bold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors shadow-2xs"
+                  >
+                    <Filter className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                    <span>{showFilters ? 'Ocultar Filtros' : 'Mostrar Filtros'}</span>
+                  </button>
+
+                  {searchItem.trim() && (
+                    <button
+                      type="button"
+                      onClick={() => setSearchItem('')}
+                      className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-xs font-semibold underline underline-offset-2 ml-1"
+                    >
+                      Limpiar filtro
+                    </button>
+                  )}
+                </div>
+
+                <div className="text-slate-400 text-xs">
+                  Mostrando <strong className="text-slate-700 dark:text-slate-200 font-mono tabular-nums">{items.length}</strong> de <span className="font-mono tabular-nums">{allCategoryItems.length}</span> en «{activeCategoryLabel}»
+                </div>
+              </div>
+
+              {showFilters && (
+                <div className="relative">
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+                  <input
+                    type="text"
+                    value={searchItem}
+                    onChange={(e) => setSearchItem(e.target.value)}
+                    placeholder={`Buscar en las opciones de "${activeCategoryLabel}"...`}
+                    className="w-full pl-9 pr-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+              )}
+            </div>
+
+            {/* Items List */}
+            <div className="border border-slate-200 dark:border-slate-800 rounded-xl divide-y divide-slate-100 dark:divide-slate-800/60 max-h-[500px] overflow-y-auto">
+              {items.map((item, idx) => (
+                <div
+                  key={item.id || idx}
+                  className="flex items-center justify-between p-3.5 hover:bg-slate-50 dark:hover:bg-slate-800/40 text-xs transition-colors"
+                >
+                  <div className="flex items-center gap-3">
+                    <span className="font-mono tabular-nums text-slate-400 w-8 text-right font-medium">{idx + 1}.</span>
+                    <span className="font-semibold text-slate-900 dark:text-white">{item.value}</span>
+                  </div>
+                  {perms.canDelete && (
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteItem(item.id)}
+                      className="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
+                      title="Eliminar de catálogo"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
+              ))}
+              {items.length === 0 && (
+                <p className="text-xs text-slate-400 italic text-center py-12">
+                  No hay elementos registrados en el catálogo «{activeCategoryLabel}». Agregue el primero arriba.
+                </p>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
