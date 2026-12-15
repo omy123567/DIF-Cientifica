@@ -30,8 +30,8 @@ const FIELD_OPTIONS: {
   },
   {
     key: 'fechaRecepcionElementos',
-    label: 'Fecha de Recepción de Elementos a Peritar',
-    desc: 'Constancia de fecha de ingreso físico de los dispositivos.'
+    label: 'Recepción o Retiro de Elementos a Peritar',
+    desc: 'Constancia de recepción física o fecha programada de retiro de dispositivos.'
   },
   {
     key: 'datosOficio',

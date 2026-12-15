@@ -5,6 +5,7 @@ import { ExecutiveDashboard } from './components/dashboard/ExecutiveDashboard';
 import { ExpedientesModule } from './components/expedientes/ExpedientesModule';
 import { ExpedienteFormModal } from './components/expedientes/ExpedienteFormModal';
 import { ElementosPeritadosModule } from './components/elementos/ElementosPeritadosModule';
+import { CalendarioModule } from './components/calendario/CalendarioModule';
 import { PersonalModule } from './components/personal/PersonalModule';
 import { PpiModule } from './components/ppi/PpiModule';
 import { CatalogsModule } from './components/settings/CatalogsModule';
@@ -581,6 +582,16 @@ export default function App() {
             />
           )}
 
+          {currentModule === 'calendario' && (
+            <CalendarioModule
+              expedientes={filteredData.expedientes}
+              elementosPeritados={filteredData.elementosPeritados || []}
+              personalList={filteredData.personal}
+              institutionalConfig={institutionalConfig}
+              onNavigate={(mod) => setCurrentModule(mod)}
+            />
+          )}
+
           {currentModule === 'numerario' && (
             <NumerarioModule
               currentUser={currentUser}
@@ -660,6 +671,7 @@ export default function App() {
             'tareas',
             'expedientes',
             'elementos',
+            'calendario',
             'numerario',
             'ppi',
             'personal',

@@ -773,6 +773,7 @@ class SgpManager {
       'tareas',
       'expedientes',
       'elementos',
+      'calendario',
       'numerario',
       'ppi',
       'personal',
@@ -798,6 +799,7 @@ class SgpManager {
         readOnly: false,
         canExport: true,
         canResetCounters: true,
+        canConfigurePlazos: true,
         allowedModules: allModules,
         allowedDelegacionIds: [1],
         canAdminModules: true
@@ -2007,7 +2009,7 @@ class SgpManager {
           readOnly: true,
           canExport: true,
           canResetCounters: false,
-          allowedModules: ['dashboard', 'expedientes', 'elementos', 'numerario', 'ppi', 'personal'],
+          allowedModules: ['dashboard', 'expedientes', 'elementos', 'calendario', 'numerario', 'ppi', 'personal'],
           allDelegacionesAccess: false,
           canAdminModules: false,
           isSystem: true
@@ -2022,7 +2024,7 @@ class SgpManager {
           readOnly: false,
           canExport: true,
           canResetCounters: false,
-          allowedModules: ['dashboard', 'expedientes', 'elementos', 'numerario', 'ppi', 'personal'],
+          allowedModules: ['dashboard', 'expedientes', 'elementos', 'calendario', 'numerario', 'ppi', 'personal'],
           allDelegacionesAccess: false,
           canAdminModules: false,
           isSystem: true
@@ -2037,7 +2039,7 @@ class SgpManager {
           readOnly: false,
           canExport: true,
           canResetCounters: false,
-          allowedModules: ['dashboard', 'expedientes', 'elementos', 'numerario', 'ppi', 'personal'],
+          allowedModules: ['dashboard', 'expedientes', 'elementos', 'calendario', 'numerario', 'ppi', 'personal'],
           allDelegacionesAccess: false,
           canAdminModules: false,
           isSystem: true
@@ -2052,7 +2054,7 @@ class SgpManager {
           readOnly: false,
           canExport: true,
           canResetCounters: false,
-          allowedModules: ['dashboard', 'expedientes', 'elementos', 'numerario', 'ppi'],
+          allowedModules: ['dashboard', 'expedientes', 'elementos', 'calendario', 'numerario', 'ppi'],
           allDelegacionesAccess: false,
           canAdminModules: false,
           isSystem: false
@@ -2067,7 +2069,7 @@ class SgpManager {
           readOnly: false,
           canExport: true,
           canResetCounters: true,
-          allowedModules: ['dashboard', 'expedientes', 'elementos', 'numerario', 'ppi', 'personal'],
+          allowedModules: ['dashboard', 'expedientes', 'elementos', 'calendario', 'numerario', 'ppi', 'personal'],
           allDelegacionesAccess: false,
           canAdminModules: false,
           isSystem: false
@@ -2082,7 +2084,7 @@ class SgpManager {
           readOnly: true,
           canExport: true,
           canResetCounters: false,
-          allowedModules: ['dashboard', 'tareas', 'expedientes', 'elementos', 'numerario', 'ppi', 'personal'],
+          allowedModules: ['dashboard', 'tareas', 'expedientes', 'elementos', 'calendario', 'numerario', 'ppi', 'personal'],
           allDelegacionesAccess: true,
           canAdminModules: false,
           isSystem: false
@@ -2097,7 +2099,8 @@ class SgpManager {
           readOnly: false,
           canExport: true,
           canResetCounters: true,
-          allowedModules: ['dashboard', 'tareas', 'expedientes', 'elementos', 'numerario', 'ppi', 'personal', 'membrete', 'catalogos', 'respaldos', 'usuarios'],
+          canConfigurePlazos: true,
+          allowedModules: ['dashboard', 'tareas', 'expedientes', 'elementos', 'calendario', 'numerario', 'ppi', 'personal', 'membrete', 'catalogos', 'respaldos', 'usuarios'],
           allDelegacionesAccess: false,
           canAdminModules: true,
           isSystem: true
@@ -2112,7 +2115,8 @@ class SgpManager {
           readOnly: false,
           canExport: true,
           canResetCounters: true,
-          allowedModules: ['dashboard', 'tareas', 'expedientes', 'elementos', 'numerario', 'ppi', 'personal', 'membrete', 'catalogos', 'respaldos', 'usuarios', 'modulos', 'auditoria'],
+          canConfigurePlazos: true,
+          allowedModules: ['dashboard', 'tareas', 'expedientes', 'elementos', 'calendario', 'numerario', 'ppi', 'personal', 'membrete', 'catalogos', 'respaldos', 'usuarios', 'modulos', 'auditoria'],
           allDelegacionesAccess: true,
           canAdminModules: true,
           isSystem: true

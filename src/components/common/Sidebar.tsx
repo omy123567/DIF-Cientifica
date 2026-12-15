@@ -53,6 +53,7 @@ const ICON_MAP: Record<string, React.FC<{ className?: string }>> = {
   tareas: ClipboardCheck,
   expedientes: FileText,
   elementos: Cpu,
+  calendario: Calendar,
   numerario: Hash,
   ppi: ShieldAlert,
   personal: Users,

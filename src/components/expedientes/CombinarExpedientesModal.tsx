@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { X, Layers, Save, Plus, ShieldCheck } from 'lucide-react';
+import { X, Layers, Save, Plus, ShieldCheck, Trash2 } from 'lucide-react';
 import {
   Expediente,
   DynamicCatalog,
   Personal,
+  PersonalPolicialInvolucrado,
   ExpedienteCustomFields,
   InstitutionalConfig
 } from '../../types/sgp';
@@ -121,13 +122,17 @@ export const CombinarExpedientesModal: React.FC<CombinarExpedientesModalProps> =
     return ordered;
   }, [catalogs, localAddedReqs, tipoRequerimiento]);
 
+  const makeEmptyPpiEntry = (defaultJer?: string): PersonalPolicialInvolucrado => ({
+    id: `ppi-comb-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    jerarquia: defaultJer ?? jerarquias[0] ?? 'Sargento',
+    plaza: '',
+    apellidoNombre: '',
+    dni: '',
+    observaciones: ''
+  });
   const [resumen, setResumen] = useState('');
   const [isPPI, setIsPPI] = useState(false);
-  const [ppiJerarquia, setPpiJerarquia] = useState('');
-  const [ppiPlaza, setPpiPlaza] = useState('');
-  const [ppiApellidoNombre, setPpiApellidoNombre] = useState('');
-  const [ppiDni, setPpiDni] = useState('');
-  const [ppiDetalles, setPpiDetalles] = useState('');
+  const [ppiList, setPpiList] = useState<PersonalPolicialInvolucrado[]>([makeEmptyPpiEntry('')]);
   const [formError, setFormError] = useState<string | null>(null);
 
   const buildSummaryFromCases = () => {
@@ -146,11 +151,23 @@ export const CombinarExpedientesModal: React.FC<CombinarExpedientesModalProps> =
     if (isOpen && selectedCases.length > 0) {
       setFormError(null);
       let foundPPI = false;
-      let ppiJ = '';
-      let ppiP = '';
-      let ppiA = '';
-      let ppiD = '';
-      let ppiDet = '';
+      const collected: PersonalPolicialInvolucrado[] = [];
+      const seenKeys = new Set<string>();
+
+      const pushUniqueOfficer = (entry: PersonalPolicialInvolucrado) => {
+        const key = `${String(entry.plaza || '').trim().toLowerCase()}|${String(entry.apellidoNombre || '').trim().toLowerCase()}|${String(entry.dni || '').trim()}`;
+        if (!entry.apellidoNombre && !entry.plaza && !entry.jerarquia) return;
+        if (seenKeys.has(key)) return;
+        seenKeys.add(key);
+        collected.push({
+          id: entry.id || `ppi-comb-${collected.length}-${Date.now()}`,
+          jerarquia: String(entry.jerarquia ?? ''),
+          plaza: String(entry.plaza ?? ''),
+          apellidoNombre: String(entry.apellidoNombre ?? ''),
+          dni: String(entry.dni ?? ''),
+          observaciones: String(entry.observaciones ?? '')
+        });
+      };
 
       selectedCases.forEach((c) => {
         if (c.customFieldsJson) {
@@ -158,11 +175,17 @@ export const CombinarExpedientesModal: React.FC<CombinarExpedientesModalProps> =
             const custom: ExpedienteCustomFields = JSON.parse(c.customFieldsJson);
             if (custom.isPPI) {
               foundPPI = true;
-              if (custom.ppiJerarquia && !ppiJ) ppiJ = custom.ppiJerarquia;
-              if (custom.ppiPlaza && !ppiP) ppiP = custom.ppiPlaza;
-              if (custom.ppiApellidoNombre && !ppiA) ppiA = custom.ppiApellidoNombre;
-              if (custom.ppiDni && !ppiD) ppiD = custom.ppiDni;
-              if (custom.ppiDetalles && !ppiDet) ppiDet = custom.ppiDetalles;
+              if (Array.isArray(custom.personalPolicialInvolucrado) && custom.personalPolicialInvolucrado.length > 0) {
+                custom.personalPolicialInvolucrado.forEach((p) => pushUniqueOfficer(p));
+              } else {
+                pushUniqueOfficer({
+                  jerarquia: custom.ppiJerarquia || '',
+                  plaza: custom.ppiPlaza || '',
+                  apellidoNombre: custom.ppiApellidoNombre || '',
+                  dni: custom.ppiDni || '',
+                  observaciones: custom.ppiDetalles || ''
+                });
+              }
             }
           } catch {
             // ignore
@@ -188,11 +211,7 @@ export const CombinarExpedientesModal: React.FC<CombinarExpedientesModalProps> =
       setOficioOrigen(String(firstCustom.oficioOrigen ?? ''));
       setLetrasOficio(String(firstCustom.letrasOficio ?? ''));
       setIsPPI(foundPPI);
-      setPpiJerarquia(String(ppiJ || jerarquias[0] || 'Sargento'));
-      setPpiPlaza(String(ppiP || ''));
-      setPpiApellidoNombre(String(ppiA || ''));
-      setPpiDni(String(ppiD || ''));
-      setPpiDetalles(String(ppiDet || ''));
+      setPpiList(collected.length > 0 ? collected : [makeEmptyPpiEntry(jerarquias[0] || 'Sargento')]);
       setResumen(buildSummaryFromCases());
     }
   }, [isOpen, selectedCases]);
@@ -208,23 +227,43 @@ export const CombinarExpedientesModal: React.FC<CombinarExpedientesModalProps> =
     }
 
     if (isPPI) {
-      if (!String(ppiJerarquia ?? '').trim()) {
-        setFormError('Para causas con Personal Policial Involucrado, debe ingresar la Jerarquía del efectivo.');
+      if (ppiList.length === 0) {
+        setFormError('Para causas con Personal Policial Involucrado, debe cargar al menos un efectivo.');
         return;
       }
-      if (!String(ppiPlaza ?? '').trim()) {
-        setFormError('Para causas con Personal Policial Involucrado, debe ingresar la Plaza o Legajo policial.');
-        return;
-      }
-      if (!String(ppiApellidoNombre ?? '').trim()) {
-        setFormError('Para causas con Personal Policial Involucrado, debe ingresar el Apellido y Nombre del efectivo.');
-        return;
+      for (let idx = 0; idx < ppiList.length; idx++) {
+        const entry = ppiList[idx];
+        const label = ppiList.length > 1 ? ` (Efectivo N° ${idx + 1})` : '';
+        if (!String(entry.jerarquia ?? '').trim()) {
+          setFormError(`Para causas con Personal Policial Involucrado, debe ingresar la Jerarquía del efectivo${label}.`);
+          return;
+        }
+        if (!String(entry.plaza ?? '').trim()) {
+          setFormError(`Para causas con Personal Policial Involucrado, debe ingresar la Plaza o Legajo policial${label}.`);
+          return;
+        }
+        if (!String(entry.apellidoNombre ?? '').trim()) {
+          setFormError(`Para causas con Personal Policial Involucrado, debe ingresar el Apellido y Nombre del efectivo${label}.`);
+          return;
+        }
       }
     }
 
     const targetVenc = new Date();
     targetVenc.setDate(targetVenc.getDate() + defaultDiasInforme);
     const fechaVencimiento = `${String(targetVenc.getDate()).padStart(2, '0')}/${String(targetVenc.getMonth() + 1).padStart(2, '0')}/${targetVenc.getFullYear()}`;
+
+    const cleanedPpiList: PersonalPolicialInvolucrado[] = isPPI
+      ? ppiList.map((entry) => ({
+          id: entry.id,
+          jerarquia: String(entry.jerarquia ?? '').trim(),
+          plaza: String(entry.plaza ?? '').trim(),
+          apellidoNombre: String(entry.apellidoNombre ?? '').trim(),
+          dni: String(entry.dni ?? '').trim(),
+          observaciones: String(entry.observaciones ?? '').trim()
+        }))
+      : [];
+    const firstPpi = cleanedPpiList[0];
 
     const customFields: ExpedienteCustomFields = {
       personalACargo,
@@ -233,11 +272,12 @@ export const CombinarExpedientesModal: React.FC<CombinarExpedientesModalProps> =
       anioOficio,
       letrasOficio,
       isPPI,
-      ppiJerarquia: isPPI ? String(ppiJerarquia ?? '').trim() : undefined,
-      ppiPlaza: isPPI ? String(ppiPlaza ?? '').trim() : undefined,
-      ppiApellidoNombre: isPPI ? String(ppiApellidoNombre ?? '').trim() : undefined,
-      ppiDni: isPPI ? String(ppiDni ?? '').trim() : undefined,
-      ppiDetalles: isPPI ? String(ppiDetalles ?? '').trim() : undefined,
+      ppiJerarquia: isPPI && firstPpi ? firstPpi.jerarquia : undefined,
+      ppiPlaza: isPPI && firstPpi ? firstPpi.plaza : undefined,
+      ppiApellidoNombre: isPPI && firstPpi ? firstPpi.apellidoNombre : undefined,
+      ppiDni: isPPI && firstPpi ? firstPpi.dni : undefined,
+      ppiDetalles: isPPI && firstPpi ? firstPpi.observaciones : undefined,
+      personalPolicialInvolucrado: isPPI ? cleanedPpiList : undefined,
       condicionElevacion: 'No entregado',
       groupedCaseIds: selectedCases.map((c) => c.id!).filter(Boolean)
     };
@@ -571,106 +611,162 @@ export const CombinarExpedientesModal: React.FC<CombinarExpedientesModalProps> =
 
             {isPPI && (
               <div className="mt-3 pt-3 border-t border-slate-200 dark:border-slate-800 space-y-3">
-                {personalList && personalList.length > 0 && (
-                  <div className="flex items-center gap-2 p-2 bg-purple-50 dark:bg-purple-950/30 rounded-lg border border-purple-200 dark:border-purple-900/50">
-                    <span className="text-[11px] font-bold text-purple-900 dark:text-purple-300 whitespace-nowrap">
-                      Autocompletar con:
-                    </span>
-                    <select
-                      onChange={(e) => {
-                        const p = personalList.find((item) => item.id?.toString() === e.target.value);
-                        if (p) {
-                          setPpiJerarquia(p.jerarquia || '');
-                          setPpiApellidoNombre(p.apellidoNombre || '');
-                          setPpiDni(p.dni || '');
-                        }
-                      }}
-                      defaultValue=""
-                      className="flex-1 text-xs px-2 py-1 bg-white dark:bg-slate-800 border border-purple-300 dark:border-purple-700 rounded-md text-slate-800 dark:text-slate-200"
-                    >
-                      <option value="">Seleccionar efectivo de la lista de Personal...</option>
-                      {personalList.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.jerarquia} - {p.apellidoNombre} · DNI {p.dni || 'S/D'}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                )}
-
-                <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                      Jerarquía <span className="text-rose-500 font-bold">*</span>
-                    </label>
-                    <select
-                      value={ppiJerarquia}
-                      onChange={(e) => setPpiJerarquia(e.target.value)}
-                      className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
-                    >
-                      <option value="">Seleccionar...</option>
-                      {jerarquias.map((j, i) => (
-                        <option key={i} value={j}>{j}</option>
-                      ))}
-                      {ppiJerarquia && !jerarquias.includes(ppiJerarquia) && (
-                        <option value={ppiJerarquia}>{ppiJerarquia}</option>
+                {ppiList.map((entry, idx) => (
+                  <div
+                    key={entry.id || idx}
+                    className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-sky-700 dark:text-sky-400">
+                        Efectivo Policial N° {idx + 1}
+                      </span>
+                      {ppiList.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => setPpiList((prev) => prev.filter((_, i) => i !== idx))}
+                          className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>Quitar</span>
+                        </button>
                       )}
-                    </select>
-                  </div>
+                    </div>
 
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                      Plaza Policial <span className="text-rose-500 font-bold">*</span>
-                    </label>
-                    <input
-                      type="text"
-                      value={ppiPlaza}
-                      onChange={(e) => setPpiPlaza(e.target.value)}
-                      placeholder="Ej. PL-084 / LEG-102"
-                      className="w-full px-2.5 py-1.5 text-xs font-mono font-bold rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
-                    />
-                  </div>
+                    {personalList && personalList.length > 0 && (
+                      <div className="flex items-center gap-2 p-2 bg-purple-50 dark:bg-purple-950/30 rounded-lg border border-purple-200 dark:border-purple-900/50">
+                        <span className="text-[11px] font-bold text-purple-900 dark:text-purple-300 whitespace-nowrap">
+                          Autocompletar con:
+                        </span>
+                        <select
+                          onChange={(e) => {
+                            const p = personalList.find((item) => item.id?.toString() === e.target.value);
+                            if (p) {
+                              setPpiList((prev) =>
+                                prev.map((row, i) =>
+                                  i === idx
+                                    ? {
+                                        ...row,
+                                        jerarquia: p.jerarquia || row.jerarquia,
+                                        apellidoNombre: p.apellidoNombre || '',
+                                        dni: p.dni || ''
+                                      }
+                                    : row
+                                )
+                              );
+                            }
+                          }}
+                          defaultValue=""
+                          className="flex-1 text-xs px-2 py-1 bg-white dark:bg-slate-800 border border-purple-300 dark:border-purple-700 rounded-md text-slate-800 dark:text-slate-200"
+                        >
+                          <option value="">Seleccionar efectivo de la lista de Personal...</option>
+                          {personalList.map((p) => (
+                            <option key={p.id} value={p.id}>
+                              {p.jerarquia} - {p.apellidoNombre} · DNI {p.dni || 'S/D'}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
 
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                      Apellido y Nombre <span className="text-rose-500 font-bold">*</span>
-                    </label>
-                    <input
-                      type="text"
-                      value={ppiApellidoNombre}
-                      onChange={(e) => setPpiApellidoNombre(e.target.value)}
-                      placeholder="Apellido, Nombres"
-                      className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
-                    />
-                  </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                          Jerarquía <span className="text-rose-500 font-bold">*</span>
+                        </label>
+                        <select
+                          value={entry.jerarquia}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setPpiList((prev) => prev.map((row, i) => (i === idx ? { ...row, jerarquia: val } : row)));
+                          }}
+                          className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
+                        >
+                          <option value="">Seleccionar...</option>
+                          {jerarquias.map((j, i) => (
+                            <option key={i} value={j}>{j}</option>
+                          ))}
+                          {entry.jerarquia && !jerarquias.includes(entry.jerarquia) && (
+                            <option value={entry.jerarquia}>{entry.jerarquia}</option>
+                          )}
+                        </select>
+                      </div>
 
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                      DNI Efectivo
-                    </label>
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      value={ppiDni}
-                      onChange={(e) => setPpiDni(e.target.value.replace(/\D/g, ''))}
-                      placeholder="Solo números"
-                      className="w-full px-2.5 py-1.5 text-xs font-mono rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
-                    />
-                  </div>
-                </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                          Plaza Policial <span className="text-rose-500 font-bold">*</span>
+                        </label>
+                        <input
+                          type="text"
+                          value={entry.plaza}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setPpiList((prev) => prev.map((row, i) => (i === idx ? { ...row, plaza: val } : row)));
+                          }}
+                          placeholder="Ej. PL-084 / LEG-102"
+                          className="w-full px-2.5 py-1.5 text-xs font-mono font-bold rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
+                        />
+                      </div>
 
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Observaciones / Actuaciones Sumarias del Efectivo
-                  </label>
-                  <input
-                    type="text"
-                    value={ppiDetalles}
-                    onChange={(e) => setPpiDetalles(e.target.value)}
-                    placeholder="Ej. Sumario administrativo interno / Actuación preliminar judicial"
-                    className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
-                  />
-                </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                          Apellido y Nombre <span className="text-rose-500 font-bold">*</span>
+                        </label>
+                        <input
+                          type="text"
+                          value={entry.apellidoNombre}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setPpiList((prev) => prev.map((row, i) => (i === idx ? { ...row, apellidoNombre: val } : row)));
+                          }}
+                          placeholder="Apellido, Nombres"
+                          className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                          DNI Efectivo
+                        </label>
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          value={entry.dni || ''}
+                          onChange={(e) => {
+                            const val = e.target.value.replace(/\D/g, '');
+                            setPpiList((prev) => prev.map((row, i) => (i === idx ? { ...row, dni: val } : row)));
+                          }}
+                          placeholder="Solo números"
+                          className="w-full px-2.5 py-1.5 text-xs font-mono rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                        Observaciones / Actuaciones Sumarias del Efectivo
+                      </label>
+                      <input
+                        type="text"
+                        value={entry.observaciones || ''}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setPpiList((prev) => prev.map((row, i) => (i === idx ? { ...row, observaciones: val } : row)));
+                        }}
+                        placeholder="Ej. Sumario administrativo interno / Actuación preliminar judicial"
+                        className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
+                      />
+                    </div>
+                  </div>
+                ))}
+
+                <button
+                  type="button"
+                  onClick={() => setPpiList((prev) => [...prev, makeEmptyPpiEntry(jerarquias[0] || 'Sargento')])}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-sky-700 dark:text-sky-300 bg-sky-50 dark:bg-sky-950/50 hover:bg-sky-100 dark:hover:bg-sky-900/60 border border-sky-300 dark:border-sky-800 rounded-xl transition-colors"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Agregar otro Personal Policial</span>
+                </button>
               </div>
             )}
           </div>

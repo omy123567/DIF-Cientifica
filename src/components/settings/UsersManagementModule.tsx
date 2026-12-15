@@ -49,6 +49,7 @@ const AVAILABLE_MODULES = [
   { id: 'tareas', label: 'Tareas Realizadas y Auditoría', category: 'Operativo', superuserOnly: false },
   { id: 'expedientes', label: 'Expedientes & Evidencias', category: 'Judicial', superuserOnly: false },
   { id: 'elementos', label: 'Elementos Peritados', category: 'Pericial', superuserOnly: false },
+  { id: 'calendario', label: 'Calendario (Pericias y Retiros)', category: 'Pericial', superuserOnly: false },
   { id: 'numerario', label: 'Numerario & Control de Folios', category: 'Oficial', superuserOnly: false },
   { id: 'ppi', label: 'Causas PPI (Policial)', category: 'Judicial', superuserOnly: false },
   { id: 'personal', label: 'Personal & Legajos', category: 'Recursos Humanos', superuserOnly: false },
@@ -234,11 +235,13 @@ export const UsersManagementModule: React.FC<UsersManagementModuleProps> = ({
   const [canResetCounters, setCanResetCounters] = useState<boolean>(false);
   const [canChangeUserPasswords, setCanChangeUserPasswords] = useState<boolean>(false);
   const [canManageUser2FA, setCanManageUser2FA] = useState<boolean>(false);
+  const [canConfigurePlazos, setCanConfigurePlazos] = useState<boolean>(false);
   const [canAdminModules, setCanAdminModules] = useState<boolean>(false);
   const [allowedModules, setAllowedModules] = useState<string[]>([
     'dashboard',
     'expedientes',
     'elementos',
+    'calendario',
     'numerario',
     'ppi',
     'personal'
@@ -260,11 +263,13 @@ export const UsersManagementModule: React.FC<UsersManagementModuleProps> = ({
   const [roleCanResetCounters, setRoleCanResetCounters] = useState(false);
   const [roleCanChangeUserPasswords, setRoleCanChangeUserPasswords] = useState(false);
   const [roleCanManageUser2FA, setRoleCanManageUser2FA] = useState(false);
+  const [roleCanConfigurePlazos, setRoleCanConfigurePlazos] = useState(false);
   const [roleCanAdminModules, setRoleCanAdminModules] = useState(false);
   const [roleAllowedModules, setRoleAllowedModules] = useState<string[]>([
     'dashboard',
     'expedientes',
     'elementos',
+    'calendario',
     'numerario',
     'ppi'
   ]);
@@ -382,6 +387,7 @@ export const UsersManagementModule: React.FC<UsersManagementModuleProps> = ({
       setCanResetCounters(ro ? false : Boolean(foundRole.canResetCounters));
       setCanChangeUserPasswords(ro ? false : Boolean(foundRole.canChangeUserPasswords));
       setCanManageUser2FA(ro ? false : Boolean(foundRole.canManageUser2FA));
+      setCanConfigurePlazos(ro ? false : Boolean(foundRole.canConfigurePlazos));
       setAllowedModules((foundRole.allowedModules || []).filter(m => validModIds.has(m)));
       setCanAdminModules(ro ? false : Boolean(foundRole.canAdminModules));
       return;
@@ -396,6 +402,7 @@ export const UsersManagementModule: React.FC<UsersManagementModuleProps> = ({
       setCanResetCounters(true);
       setCanChangeUserPasswords(true);
       setCanManageUser2FA(true);
+      setCanConfigurePlazos(true);
       setAllowedModules(AVAILABLE_MODULES.map(m => m.id));
       setCanAdminModules(true);
     } else if (newRoleName === 'Administrador') {
@@ -407,6 +414,7 @@ export const UsersManagementModule: React.FC<UsersManagementModuleProps> = ({
       setCanResetCounters(true);
       setCanChangeUserPasswords(false);
       setCanManageUser2FA(false);
+      setCanConfigurePlazos(true);
       setAllowedModules(AVAILABLE_MODULES.filter(m => !m.superuserOnly && m.id !== 'modulos').map(m => m.id));
       setCanAdminModules(true);
     } else if (newRoleName === 'Solo Lectura') {
@@ -418,7 +426,8 @@ export const UsersManagementModule: React.FC<UsersManagementModuleProps> = ({
       setCanResetCounters(false);
       setCanChangeUserPasswords(false);
       setCanManageUser2FA(false);
-      setAllowedModules(['dashboard', 'expedientes', 'elementos', 'numerario', 'ppi', 'personal']);
+      setCanConfigurePlazos(false);
+      setAllowedModules(['dashboard', 'expedientes', 'elementos', 'calendario', 'numerario', 'ppi', 'personal']);
       setCanAdminModules(false);
     } else if (newRoleName === 'Cargador de Datos') {
       setReadOnly(false);
@@ -429,7 +438,8 @@ export const UsersManagementModule: React.FC<UsersManagementModuleProps> = ({
       setCanResetCounters(false);
       setCanChangeUserPasswords(false);
       setCanManageUser2FA(false);
-      setAllowedModules(['dashboard', 'expedientes', 'elementos', 'numerario', 'ppi', 'personal']);
+      setCanConfigurePlazos(false);
+      setAllowedModules(['dashboard', 'expedientes', 'elementos', 'calendario', 'numerario', 'ppi', 'personal']);
       setCanAdminModules(false);
     } else if (newRoleName === 'Auditor') {
       setReadOnly(true);
@@ -440,7 +450,8 @@ export const UsersManagementModule: React.FC<UsersManagementModuleProps> = ({
       setCanResetCounters(false);
       setCanChangeUserPasswords(false);
       setCanManageUser2FA(false);
-      setAllowedModules(['dashboard', 'tareas', 'expedientes', 'elementos', 'numerario', 'ppi', 'personal']);
+      setCanConfigurePlazos(false);
+      setAllowedModules(['dashboard', 'tareas', 'expedientes', 'elementos', 'calendario', 'numerario', 'ppi', 'personal']);
       setCanAdminModules(false);
     } else if (newRoleName === 'Jefe de Turno') {
       setReadOnly(false);
@@ -451,7 +462,8 @@ export const UsersManagementModule: React.FC<UsersManagementModuleProps> = ({
       setCanResetCounters(true);
       setCanChangeUserPasswords(false);
       setCanManageUser2FA(false);
-      setAllowedModules(['dashboard', 'expedientes', 'elementos', 'numerario', 'ppi', 'personal']);
+      setCanConfigurePlazos(false);
+      setAllowedModules(['dashboard', 'expedientes', 'elementos', 'calendario', 'numerario', 'ppi', 'personal']);
       setCanAdminModules(false);
     } else {
       setReadOnly(false);
@@ -462,7 +474,8 @@ export const UsersManagementModule: React.FC<UsersManagementModuleProps> = ({
       setCanResetCounters(false);
       setCanChangeUserPasswords(false);
       setCanManageUser2FA(false);
-      setAllowedModules(['dashboard', 'expedientes', 'elementos', 'numerario', 'ppi', 'personal']);
+      setCanConfigurePlazos(false);
+      setAllowedModules(['dashboard', 'expedientes', 'elementos', 'calendario', 'numerario', 'ppi', 'personal']);
       setCanAdminModules(false);
     }
   };
@@ -487,11 +500,13 @@ export const UsersManagementModule: React.FC<UsersManagementModuleProps> = ({
     setCanResetCounters(false);
     setCanChangeUserPasswords(false);
     setCanManageUser2FA(false);
+    setCanConfigurePlazos(false);
     setCanAdminModules(false);
     setAllowedModules([
       'dashboard',
       'expedientes',
       'elementos',
+      'calendario',
       'numerario',
       'ppi',
       'personal'
@@ -522,6 +537,13 @@ export const UsersManagementModule: React.FC<UsersManagementModuleProps> = ({
     setCanResetCounters(isSuper ? true : (isRo ? false : Boolean(u.canResetCounters)));
     setCanChangeUserPasswords(isSuper ? true : (isRo ? false : Boolean(u.canChangeUserPasswords)));
     setCanManageUser2FA(isSuper ? true : (isRo ? false : Boolean(u.canManageUser2FA)));
+    setCanConfigurePlazos(
+      isSuper
+        ? true
+        : (isRo
+            ? false
+            : (u.canConfigurePlazos !== undefined ? Boolean(u.canConfigurePlazos) : u.rol === 'Administrador'))
+    );
     setCanAdminModules(isSuper ? true : (isRo ? false : Boolean(u.canAdminModules)));
     setAllowedModules((u.allowedModules || visibleAvailableModules.map(m => m.id)).filter(m => validModIds.has(m)));
     setUserError(null);
@@ -577,6 +599,7 @@ export const UsersManagementModule: React.FC<UsersManagementModuleProps> = ({
         canResetCounters: isSuper ? true : (effectiveReadOnly ? false : canResetCounters),
         canChangeUserPasswords: isSuper ? true : (effectiveReadOnly ? false : canChangeUserPasswords),
         canManageUser2FA: isSuper ? true : (effectiveReadOnly ? false : canManageUser2FA),
+        canConfigurePlazos: isSuper ? true : (effectiveReadOnly ? false : canConfigurePlazos),
         allowedModules: sanitizedModules,
         allowedDelegacionIds: [1],
         canAdminModules: isSuper ? true : (effectiveReadOnly ? false : canAdminModules)
@@ -644,11 +667,13 @@ export const UsersManagementModule: React.FC<UsersManagementModuleProps> = ({
     setRoleCanResetCounters(false);
     setRoleCanChangeUserPasswords(false);
     setRoleCanManageUser2FA(false);
+    setRoleCanConfigurePlazos(false);
     setRoleCanAdminModules(false);
     setRoleAllowedModules([
       'dashboard',
       'expedientes',
       'elementos',
+      'calendario',
       'numerario',
       'ppi'
     ]);
@@ -672,6 +697,13 @@ export const UsersManagementModule: React.FC<UsersManagementModuleProps> = ({
     setRoleCanResetCounters(isSuper ? true : (isRo ? false : Boolean(r.canResetCounters)));
     setRoleCanChangeUserPasswords(isSuper ? true : (isRo ? false : Boolean(r.canChangeUserPasswords)));
     setRoleCanManageUser2FA(isSuper ? true : (isRo ? false : Boolean(r.canManageUser2FA)));
+    setRoleCanConfigurePlazos(
+      isSuper
+        ? true
+        : (isRo
+            ? false
+            : (r.canConfigurePlazos !== undefined ? Boolean(r.canConfigurePlazos) : r.nombre === 'Administrador'))
+    );
     setRoleCanAdminModules(isSuper ? true : (isRo ? false : !!r.canAdminModules));
     setRoleAllowedModules((r.allowedModules || []).filter(m => validModIds.has(m)));
     setRoleError(null);
@@ -721,6 +753,7 @@ export const UsersManagementModule: React.FC<UsersManagementModuleProps> = ({
         canResetCounters: isSuperRole ? true : (ro ? false : roleCanResetCounters),
         canChangeUserPasswords: isSuperRole ? true : (ro ? false : roleCanChangeUserPasswords),
         canManageUser2FA: isSuperRole ? true : (ro ? false : roleCanManageUser2FA),
+        canConfigurePlazos: isSuperRole ? true : (ro ? false : roleCanConfigurePlazos),
         allDelegacionesAccess: false,
         canAdminModules: isSuperRole ? true : (ro ? false : roleCanAdminModules),
         allowedModules: isSuperRole ? roleAllowedModules : roleAllowedModules.filter(m => m !== 'auditoria'),
@@ -988,6 +1021,7 @@ export const UsersManagementModule: React.FC<UsersManagementModuleProps> = ({
                     const uCanReset = isSuper || (!isRo && Boolean(u.canResetCounters));
                     const uCanChangePw = isSuper || (!isRo && Boolean(u.canChangeUserPasswords));
                     const uCanManage2FA = isSuper || (!isRo && Boolean(u.canManageUser2FA));
+                    const uCanPlazos = isSuper || (!isRo && (u.canConfigurePlazos !== undefined ? Boolean(u.canConfigurePlazos) : u.rol === 'Administrador'));
                     const actorCanTarget = isSuper ? perms.isSuperuser : true;
 
                     return (
@@ -1079,6 +1113,11 @@ export const UsersManagementModule: React.FC<UsersManagementModuleProps> = ({
                                 {uCanManage2FA && (
                                   <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300">
                                     2FA
+                                  </span>
+                                )}
+                                {uCanPlazos && (
+                                  <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300">
+                                    Plazos
                                   </span>
                                 )}
                               </div>
@@ -1375,6 +1414,11 @@ export const UsersManagementModule: React.FC<UsersManagementModuleProps> = ({
                               2FA
                             </span>
                           )}
+                          {!r.readOnly && (r.canConfigurePlazos || r.nombre === 'Administrador' || r.nombre === 'superusuario') && (
+                            <span className="px-1.5 py-0.2 rounded text-[10px] font-bold bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300">
+                              Plazos
+                            </span>
+                          )}
                         </div>
                       </div>
                       <div className="flex items-center justify-between">
@@ -1656,6 +1700,7 @@ export const UsersManagementModule: React.FC<UsersManagementModuleProps> = ({
                           setCanResetCounters(false);
                           setCanChangeUserPasswords(false);
                           setCanManageUser2FA(false);
+                          setCanConfigurePlazos(false);
                           setCanAdminModules(false);
                         } else {
                           setCanCreate(true);
@@ -1788,6 +1833,26 @@ export const UsersManagementModule: React.FC<UsersManagementModuleProps> = ({
                         }
                       }}
                       className="w-4 h-4 rounded text-teal-600"
+                    />
+                  </label>
+
+                  <label className={`flex items-center justify-between p-2.5 rounded-xl border ${(rol !== 'superusuario' && readOnly) || (!perms.isSuperuser && !perms.canConfigurePlazos) ? 'opacity-60' : ''} bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 cursor-pointer sm:col-span-2`}>
+                    <div>
+                      <span className="text-xs font-bold text-slate-900 dark:text-white block">Configurar Plazos de Informes</span>
+                      <span className="text-[10px] text-slate-500">Habilita modificar días para confección y semáforo de vencimientos</span>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={rol === 'superusuario' || (!readOnly && canConfigurePlazos)}
+                      disabled={rol === 'superusuario' || (!perms.isSuperuser && !perms.canConfigurePlazos)}
+                      onChange={(e) => {
+                        setCanConfigurePlazos(e.target.checked);
+                        if (e.target.checked) {
+                          setReadOnly(false);
+                          setAllowedModules((prev) => (prev.includes('catalogos') ? prev : [...prev, 'catalogos']));
+                        }
+                      }}
+                      className="w-4 h-4 rounded text-sky-600"
                     />
                   </label>
                 </div>
@@ -1967,6 +2032,7 @@ export const UsersManagementModule: React.FC<UsersManagementModuleProps> = ({
                           setRoleCanResetCounters(false);
                           setRoleCanChangeUserPasswords(false);
                           setRoleCanManageUser2FA(false);
+                          setRoleCanConfigurePlazos(false);
                           setRoleCanAdminModules(false);
                         } else {
                           setRoleCanCreate(true);
@@ -2098,6 +2164,26 @@ export const UsersManagementModule: React.FC<UsersManagementModuleProps> = ({
                         }
                       }}
                       className="w-4 h-4 rounded text-teal-600"
+                    />
+                  </label>
+
+                  <label className={`flex items-center justify-between p-2.5 rounded-xl border ${roleReadOnly || (!perms.isSuperuser && !perms.canConfigurePlazos) ? 'opacity-60' : ''} bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 cursor-pointer sm:col-span-2`}>
+                    <div>
+                      <span className="text-xs font-bold text-slate-900 dark:text-white block">Configurar Plazos de Informes</span>
+                      <span className="text-[10px] text-slate-500">Habilita modificar días de vencimiento y alertas de semáforo</span>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={!roleReadOnly && roleCanConfigurePlazos}
+                      disabled={roleNombre === 'superusuario' || (!perms.isSuperuser && !perms.canConfigurePlazos)}
+                      onChange={(e) => {
+                        setRoleCanConfigurePlazos(e.target.checked);
+                        if (e.target.checked) {
+                          setRoleReadOnly(false);
+                          setRoleAllowedModules((prev) => (prev.includes('catalogos') ? prev : [...prev, 'catalogos']));
+                        }
+                      }}
+                      className="w-4 h-4 rounded text-sky-600"
                     />
                   </label>
                 </div>

@@ -229,6 +229,7 @@ function initializeSchema() {
       fechaPericia TEXT,
       informeTecnicoNro TEXT,
       personalDiligenciamiento TEXT,
+      operador TEXT,
       elemento TEXT NOT NULL,
       marca TEXT,
       modelo TEXT,
@@ -417,7 +418,10 @@ function initializeSchema() {
     'ALTER TABLE expedientes ADD COLUMN dependenciaSolicitante TEXT',
     'ALTER TABLE elementos_peritados ADD COLUMN color TEXT',
     'ALTER TABLE elementos_peritados ADD COLUMN estadoFisico TEXT',
-    'ALTER TABLE elementos_peritados ADD COLUMN resultadoDetalle TEXT'
+    'ALTER TABLE elementos_peritados ADD COLUMN resultadoDetalle TEXT',
+    'ALTER TABLE elementos_peritados ADD COLUMN operador TEXT',
+    'ALTER TABLE users ADD COLUMN canConfigurePlazos INTEGER NOT NULL DEFAULT 0',
+    'ALTER TABLE custom_roles ADD COLUMN canConfigurePlazos INTEGER NOT NULL DEFAULT 0'
   ];
   for (const sql of granularCols) {
     try { db.exec(sql); } catch {}
@@ -427,8 +431,16 @@ function initializeSchema() {
   try {
     db.prepare("UPDATE users SET canAdminModules = 1, canCreate = 1, canEdit = 1, readOnly = 0, canExport = 1, canResetCounters = 1 WHERE rol = 'Administrador' OR rol = 'superusuario'").run();
     db.prepare("UPDATE custom_roles SET canAdminModules = 1, canCreate = 1, canEdit = 1, readOnly = 0, canExport = 1, canResetCounters = 1 WHERE nombre = 'Administrador' OR nombre = 'superusuario'").run();
-    db.prepare("UPDATE users SET canChangeUserPasswords = 1, canManageUser2FA = 1 WHERE rol = 'superusuario'").run();
-    db.prepare("UPDATE custom_roles SET canChangeUserPasswords = 1, canManageUser2FA = 1 WHERE nombre = 'superusuario'").run();
+    db.prepare("UPDATE users SET canChangeUserPasswords = 1, canManageUser2FA = 1, canConfigurePlazos = 1 WHERE rol = 'superusuario'").run();
+    db.prepare("UPDATE custom_roles SET canChangeUserPasswords = 1, canManageUser2FA = 1, canConfigurePlazos = 1 WHERE nombre = 'superusuario'").run();
+    const plazosMig = db.prepare("SELECT valueJson FROM app_settings WHERE key = 'plazos_perm_migration_v1'").get();
+    if (!plazosMig) {
+      db.prepare("UPDATE users SET canConfigurePlazos = 1 WHERE rol = 'Administrador'").run();
+      db.prepare("UPDATE custom_roles SET canConfigurePlazos = 1 WHERE nombre = 'Administrador'").run();
+      db.prepare("INSERT INTO app_settings (key, valueJson) VALUES ('plazos_perm_migration_v1', ?)").run(
+        JSON.stringify({ at: new Date().toISOString() })
+      );
+    }
   } catch {}
 
   // Seed / ensure all standard & extended roles exist idempotently
@@ -442,7 +454,7 @@ function initializeSchema() {
       readOnly: 1,
       canExport: 1,
       canResetCounters: 0,
-      allowedModules: JSON.stringify(['dashboard', 'expedientes', 'elementos', 'numerario', 'ppi', 'personal']),
+      allowedModules: JSON.stringify(['dashboard', 'expedientes', 'elementos', 'calendario', 'numerario', 'ppi', 'personal']),
       allDelegacionesAccess: 0,
       canAdminModules: 0,
       isSystem: 1
@@ -456,7 +468,7 @@ function initializeSchema() {
       readOnly: 0,
       canExport: 1,
       canResetCounters: 0,
-      allowedModules: JSON.stringify(['dashboard', 'expedientes', 'elementos', 'numerario', 'ppi', 'personal']),
+      allowedModules: JSON.stringify(['dashboard', 'expedientes', 'elementos', 'calendario', 'numerario', 'ppi', 'personal']),
       allDelegacionesAccess: 0,
       canAdminModules: 0,
       isSystem: 1
@@ -470,7 +482,7 @@ function initializeSchema() {
       readOnly: 0,
       canExport: 1,
       canResetCounters: 0,
-      allowedModules: JSON.stringify(['dashboard', 'expedientes', 'elementos', 'numerario', 'ppi', 'personal']),
+      allowedModules: JSON.stringify(['dashboard', 'expedientes', 'elementos', 'calendario', 'numerario', 'ppi', 'personal']),
       allDelegacionesAccess: 0,
       canAdminModules: 0,
       isSystem: 1
@@ -484,7 +496,7 @@ function initializeSchema() {
       readOnly: 0,
       canExport: 1,
       canResetCounters: 0,
-      allowedModules: JSON.stringify(['dashboard', 'expedientes', 'elementos', 'numerario', 'ppi']),
+      allowedModules: JSON.stringify(['dashboard', 'expedientes', 'elementos', 'calendario', 'numerario', 'ppi']),
       allDelegacionesAccess: 0,
       canAdminModules: 0,
       isSystem: 0
@@ -498,7 +510,7 @@ function initializeSchema() {
       readOnly: 0,
       canExport: 1,
       canResetCounters: 1,
-      allowedModules: JSON.stringify(['dashboard', 'expedientes', 'elementos', 'numerario', 'ppi', 'personal']),
+      allowedModules: JSON.stringify(['dashboard', 'expedientes', 'elementos', 'calendario', 'numerario', 'ppi', 'personal']),
       allDelegacionesAccess: 0,
       canAdminModules: 0,
       isSystem: 0
@@ -512,7 +524,7 @@ function initializeSchema() {
       readOnly: 1,
       canExport: 1,
       canResetCounters: 0,
-      allowedModules: JSON.stringify(['dashboard', 'tareas', 'expedientes', 'elementos', 'numerario', 'ppi', 'personal']),
+      allowedModules: JSON.stringify(['dashboard', 'tareas', 'expedientes', 'elementos', 'calendario', 'numerario', 'ppi', 'personal']),
       allDelegacionesAccess: 1,
       canAdminModules: 0,
       isSystem: 0
@@ -526,7 +538,8 @@ function initializeSchema() {
       readOnly: 0,
       canExport: 1,
       canResetCounters: 1,
-      allowedModules: JSON.stringify(['dashboard', 'tareas', 'expedientes', 'elementos', 'numerario', 'ppi', 'personal', 'membrete', 'catalogos', 'respaldos', 'usuarios']),
+      canConfigurePlazos: 1,
+      allowedModules: JSON.stringify(['dashboard', 'tareas', 'expedientes', 'elementos', 'calendario', 'numerario', 'ppi', 'personal', 'membrete', 'catalogos', 'respaldos', 'usuarios']),
       allDelegacionesAccess: 0,
       canAdminModules: 1,
       isSystem: 1
@@ -540,7 +553,8 @@ function initializeSchema() {
       readOnly: 0,
       canExport: 1,
       canResetCounters: 1,
-      allowedModules: JSON.stringify(['dashboard', 'tareas', 'expedientes', 'elementos', 'numerario', 'ppi', 'personal', 'membrete', 'catalogos', 'respaldos', 'usuarios', 'modulos', 'auditoria']),
+      canConfigurePlazos: 1,
+      allowedModules: JSON.stringify(['dashboard', 'tareas', 'expedientes', 'elementos', 'calendario', 'numerario', 'ppi', 'personal', 'membrete', 'catalogos', 'respaldos', 'usuarios', 'modulos', 'auditoria']),
       allDelegacionesAccess: 1,
       canAdminModules: 1,
       isSystem: 1
@@ -548,8 +562,8 @@ function initializeSchema() {
   ];
 
   const insertRole = db.prepare(`
-    INSERT OR IGNORE INTO custom_roles (nombre, descripcion, canCreate, canEdit, canDelete, readOnly, canExport, canResetCounters, allowedModules, allDelegacionesAccess, canAdminModules, isSystem, createdAt)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+    INSERT OR IGNORE INTO custom_roles (nombre, descripcion, canCreate, canEdit, canDelete, readOnly, canExport, canResetCounters, canConfigurePlazos, allowedModules, allDelegacionesAccess, canAdminModules, isSystem, createdAt)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
   `);
   for (const r of defaultRoles) {
     insertRole.run(
@@ -561,6 +575,7 @@ function initializeSchema() {
       r.readOnly,
       r.canExport,
       r.canResetCounters,
+      (r as any).canConfigurePlazos ? 1 : 0,
       r.allowedModules,
       r.allDelegacionesAccess,
       r.canAdminModules,
@@ -585,7 +600,7 @@ function initializeSchema() {
   const countUsers = db.prepare('SELECT count(*) as count FROM users').get() as { count: number };
   if (countUsers.count === 0) {
     const allModules = [
-      'dashboard', 'tareas', 'expedientes', 'elementos', 'numerario', 'ppi',
+      'dashboard', 'tareas', 'expedientes', 'elementos', 'calendario', 'numerario', 'ppi',
       'personal',
       'membrete', 'catalogos', 'respaldos', 'usuarios', 'modulos', 'auditoria'
     ];
@@ -1070,6 +1085,65 @@ function initializeSchema() {
   } catch (err) {
     console.warn('[D.I.F. Migration v4 Warning]:', err);
   }
+
+  // One-time idempotent migration v5: add 'calendario' module to roles, users, and nav_modules
+  try {
+    const calMigrated = db.prepare("SELECT valueJson FROM app_settings WHERE key = 'migrated_calendario_module_v1'").get();
+    if (!calMigrated) {
+      const addCalModule = (raw: string | null | undefined): string[] => {
+        const parsed = (() => {
+          try { return JSON.parse(raw || '[]'); } catch { return []; }
+        })();
+        const list: string[] = Array.isArray(parsed) ? [...parsed] : [];
+        if (!list.includes('calendario')) {
+          const elemIdx = list.indexOf('elementos');
+          const expIdx = list.indexOf('expedientes');
+          const insertIdx = elemIdx >= 0 ? elemIdx + 1 : expIdx >= 0 ? expIdx + 1 : list.length;
+          list.splice(insertIdx, 0, 'calendario');
+        }
+        return list;
+      };
+
+      const roleRows = db.prepare('SELECT id, allowedModules FROM custom_roles').all() as { id: number; allowedModules: string }[];
+      const updRole = db.prepare('UPDATE custom_roles SET allowedModules = ? WHERE id = ?');
+      for (const r of roleRows) {
+        updRole.run(JSON.stringify(addCalModule(r.allowedModules)), r.id);
+      }
+
+      const userRows = db.prepare('SELECT id, allowedModules FROM users').all() as { id: number; allowedModules: string }[];
+      const updUser = db.prepare('UPDATE users SET allowedModules = ? WHERE id = ?');
+      for (const u of userRows) {
+        updUser.run(JSON.stringify(addCalModule(u.allowedModules)), u.id);
+      }
+
+      const navRow = db.prepare("SELECT valueJson FROM app_settings WHERE key = 'nav_modules'").get() as { valueJson: string } | undefined;
+      if (navRow?.valueJson) {
+        try {
+          const navList = JSON.parse(navRow.valueJson);
+          if (Array.isArray(navList) && !navList.some((m: any) => m?.id === 'calendario')) {
+            const elemIdx = navList.findIndex((m: any) => m?.id === 'elementos');
+            const expIdx = navList.findIndex((m: any) => m?.id === 'expedientes');
+            const insertIdx = elemIdx >= 0 ? elemIdx + 1 : expIdx >= 0 ? expIdx + 1 : navList.length;
+            navList.splice(insertIdx, 0, {
+              id: 'calendario',
+              label: 'Calendario',
+              iconName: 'Calendar',
+              order: insertIdx + 1,
+              enabled: true,
+              parentModuleId: null
+            });
+            const normalized = navList.map((m: any, idx: number) => ({ ...m, order: idx + 1 }));
+            db.prepare("UPDATE app_settings SET valueJson = ? WHERE key = 'nav_modules'").run(JSON.stringify(normalized));
+          }
+        } catch {}
+      }
+
+      db.prepare("INSERT INTO app_settings (key, valueJson) VALUES ('migrated_calendario_module_v1', ?)")
+        .run(JSON.stringify({ at: new Date().toISOString() }));
+    }
+  } catch (err) {
+    console.warn('[D.I.F. Migration v5 Calendario Warning]:', err);
+  }
 }
 
 // -------------------------------------------------------------
@@ -1161,6 +1235,7 @@ interface AuthUser {
   canResetCounters: boolean;
   canChangeUserPasswords: boolean;
   canManageUser2FA: boolean;
+  canConfigurePlazos: boolean;
   allowedModules: string[];
   allowedDelegacionIds: number[];
   canAdminModules: boolean;
@@ -1212,6 +1287,13 @@ function sanitizeUserRow(u: any): AuthUser {
     canResetCounters: isSuper ? true : (isReadOnly ? false : Boolean(u.canResetCounters)),
     canChangeUserPasswords: isSuper ? true : (isReadOnly ? false : Boolean(u.canChangeUserPasswords)),
     canManageUser2FA: isSuper ? true : (isReadOnly ? false : Boolean(u.canManageUser2FA)),
+    canConfigurePlazos: isSuper
+      ? true
+      : (isReadOnly
+          ? false
+          : (u.canConfigurePlazos !== undefined && u.canConfigurePlazos !== null
+              ? Boolean(u.canConfigurePlazos)
+              : u.rol === 'Administrador')),
     allowedModules: isSuper ? allowedModules : allowedModules.filter((m) => m !== 'auditoria'),
     allowedDelegacionIds,
     canAdminModules: isSuper ? true : (isReadOnly ? false : Boolean(u.canAdminModules)),
@@ -2304,19 +2386,79 @@ function setupApiRoutes(app: express.Express) {
     const user = req.authUser!;
     const delId = parsePositiveId(req.params.delegacionId);
     if (!delId) return res.status(400).json({ error: 'ID de delegación inválido' });
-    if (user.readOnly || (!user.canCreate && !user.canEdit) || (user.rol !== 'superusuario' && !user.allowedModules.includes('membrete') && !user.allowedModules.includes('catalogos'))) {
+    const hasPlazosPerm = user.rol === 'superusuario' || (!user.readOnly && Boolean(user.canConfigurePlazos));
+    if (
+      user.readOnly ||
+      (!user.canCreate && !user.canEdit && !hasPlazosPerm) ||
+      (user.rol !== 'superusuario' && !user.allowedModules.includes('membrete') && !user.allowedModules.includes('catalogos'))
+    ) {
       return res.status(403).json({ error: 'Sin permisos para modificar la configuración institucional.' });
     }
     if (!canAccessDelegacion(user, delId)) {
       return res.status(403).json({ error: 'Sin acceso a la delegación solicitada.' });
     }
-    const config = req.body;
+
+    const existingRow = db.prepare('SELECT configJson FROM institutional_configs WHERE delegacionId = ?').get(delId) as
+      | { configJson: string }
+      | undefined;
+    let prevConfig: Record<string, any> = { ...initialInstitutionalConfig, delegacionId: delId };
+    if (existingRow?.configJson) {
+      try {
+        prevConfig = { ...prevConfig, ...JSON.parse(existingRow.configJson) };
+      } catch {}
+    }
+    const prevInforme = Math.max(1, Math.min(365, Math.round(Number(prevConfig.diasParaInforme ?? 10) || 10)));
+    const prevProximo = Math.max(0, Math.min(prevInforme, Math.round(Number(prevConfig.diasAlertaProximo ?? 3))));
+
+    const incoming = req.body && typeof req.body === 'object' ? { ...req.body } : {};
+    const incomingHasInforme = incoming.diasParaInforme !== undefined && incoming.diasParaInforme !== null;
+    const incomingHasProximo = incoming.diasAlertaProximo !== undefined && incoming.diasAlertaProximo !== null;
+    const nextInforme = incomingHasInforme
+      ? Math.max(1, Math.min(365, Math.round(Number(incoming.diasParaInforme) || 10)))
+      : prevInforme;
+    const nextProximo = incomingHasProximo
+      ? Math.max(0, Math.min(nextInforme, Math.round(Number(incoming.diasAlertaProximo) ?? 3)))
+      : prevProximo;
+
+    const plazosChanged = nextInforme !== prevInforme || nextProximo !== prevProximo;
+
+    if (plazosChanged && !hasPlazosPerm) {
+      return res.status(403).json({
+        error: 'No posee permiso para modificar los plazos de confección de informes y semáforo de vencimientos.'
+      });
+    }
+
+    const sanitizedConfig = {
+      ...prevConfig,
+      ...incoming,
+      delegacionId: delId,
+      diasParaInforme: hasPlazosPerm ? nextInforme : prevInforme,
+      diasAlertaProximo: hasPlazosPerm ? nextProximo : prevProximo
+    };
+
     const stmt = db.prepare(`
       INSERT INTO institutional_configs (delegacionId, configJson)
       VALUES (?, ?)
       ON CONFLICT(delegacionId) DO UPDATE SET configJson = excluded.configJson
     `);
-    stmt.run(delId, JSON.stringify(config));
+    stmt.run(delId, JSON.stringify(sanitizedConfig));
+
+    if (plazosChanged && hasPlazosPerm) {
+      recordAuditLog({
+        categoria: 'MODIFICACION',
+        operacion: 'CONFIG_PLAZOS_ACTUALIZADA',
+        modulo: 'Configuración',
+        entidad: 'institutional_configs',
+        entidadId: String(delId),
+        descripcion: `Actualización de plazos de informes (${prevInforme}d → ${nextInforme}d; alerta próxima ${prevProximo}d → ${nextProximo}d) por ${user.username}`,
+        usuario: user.username,
+        usuarioNombre: user.nombreApellido,
+        usuarioRol: user.rol,
+        delegacionId: delId,
+        ipAddress: getClientIp(req)
+      });
+    }
+
     res.json({ success: true });
   });
 
@@ -3013,13 +3155,15 @@ function setupApiRoutes(app: express.Express) {
 
     const canGrantChangePw = actor.rol === 'superusuario' || actor.canChangeUserPasswords;
     const canGrantManage2FA = actor.rol === 'superusuario' || actor.canManageUser2FA;
+    const canGrantConfigurePlazos = actor.rol === 'superusuario' || actor.canConfigurePlazos;
     const grantedChangePw = isSuper ? 1 : (isReadOnly ? 0 : (canGrantChangePw && u.canChangeUserPasswords ? 1 : 0));
     const grantedManage2FA = isSuper ? 1 : (isReadOnly ? 0 : (canGrantManage2FA && u.canManageUser2FA ? 1 : 0));
+    const grantedConfigurePlazos = isSuper ? 1 : (isReadOnly ? 0 : (canGrantConfigurePlazos && u.canConfigurePlazos ? 1 : 0));
 
     try {
       const stmt = db.prepare(`
-        INSERT INTO users (username, email, password, nombreApellido, rol, delegacionId, canCreate, canEdit, canDelete, readOnly, canExport, canResetCounters, canChangeUserPasswords, canManageUser2FA, allowedModules, allowedDelegacionIds, canAdminModules)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO users (username, email, password, nombreApellido, rol, delegacionId, canCreate, canEdit, canDelete, readOnly, canExport, canResetCounters, canChangeUserPasswords, canManageUser2FA, canConfigurePlazos, allowedModules, allowedDelegacionIds, canAdminModules)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `);
       const info = stmt.run(
         cleanUsername,
@@ -3036,6 +3180,7 @@ function setupApiRoutes(app: express.Express) {
         isSuper ? 1 : (isReadOnly ? 0 : (u.canResetCounters ? 1 : 0)),
         grantedChangePw,
         grantedManage2FA,
+        grantedConfigurePlazos,
         JSON.stringify(safeMods),
         JSON.stringify(safeDelIds),
         isSuper ? 1 : (isReadOnly ? 0 : (actor.rol === 'superusuario' && u.canAdminModules ? 1 : 0))
@@ -3093,8 +3238,10 @@ function setupApiRoutes(app: express.Express) {
 
     const canGrantChangePw = actor.rol === 'superusuario' || actor.canChangeUserPasswords;
     const canGrantManage2FA = actor.rol === 'superusuario' || actor.canManageUser2FA;
+    const canGrantConfigurePlazos = actor.rol === 'superusuario' || actor.canConfigurePlazos;
     const nextChangePw = isSuper ? 1 : (isReadOnly ? 0 : (canGrantChangePw ? (u.canChangeUserPasswords ? 1 : 0) : (existing.canChangeUserPasswords ? 1 : 0)));
     const nextManage2FA = isSuper ? 1 : (isReadOnly ? 0 : (canGrantManage2FA ? (u.canManageUser2FA ? 1 : 0) : (existing.canManageUser2FA ? 1 : 0)));
+    const nextConfigurePlazos = isSuper ? 1 : (isReadOnly ? 0 : (canGrantConfigurePlazos ? (u.canConfigurePlazos ? 1 : 0) : (existing.canConfigurePlazos ? 1 : 0)));
 
     try {
       const stmt = db.prepare(`
@@ -3113,6 +3260,7 @@ function setupApiRoutes(app: express.Express) {
           canResetCounters = ?,
           canChangeUserPasswords = ?,
           canManageUser2FA = ?,
+          canConfigurePlazos = ?,
           allowedModules = ?,
           allowedDelegacionIds = ?,
           canAdminModules = ?
@@ -3133,6 +3281,7 @@ function setupApiRoutes(app: express.Express) {
         isSuper ? 1 : (isReadOnly ? 0 : (u.canResetCounters ? 1 : 0)),
         nextChangePw,
         nextManage2FA,
+        nextConfigurePlazos,
         JSON.stringify(safeMods),
         JSON.stringify(safeDelIds),
         isSuper ? 1 : (isReadOnly ? 0 : (actor.rol === 'superusuario' ? (u.canAdminModules ? 1 : 0) : (existing.canAdminModules ? 1 : 0))),
@@ -3420,6 +3569,7 @@ function setupApiRoutes(app: express.Express) {
         canResetCounters: isSuper ? true : (isReadOnly ? false : Boolean(r.canResetCounters)),
         canChangeUserPasswords: isSuper ? true : (isReadOnly ? false : Boolean(r.canChangeUserPasswords)),
         canManageUser2FA: isSuper ? true : (isReadOnly ? false : Boolean(r.canManageUser2FA)),
+        canConfigurePlazos: isSuper ? true : (isReadOnly ? false : Boolean(r.canConfigurePlazos)),
         allowedModules: typeof r.allowedModules === 'string'
           ? (() => { try { return JSON.parse(r.allowedModules); } catch { return []; } })()
           : (Array.isArray(r.allowedModules) ? r.allowedModules : []),
@@ -3448,10 +3598,11 @@ function setupApiRoutes(app: express.Express) {
     const safeMods = roleName === 'superusuario' ? rawMods : rawMods.filter((m: string) => m !== 'auditoria');
     const canGrantChangePw = actor.rol === 'superusuario' || actor.canChangeUserPasswords;
     const canGrantManage2FA = actor.rol === 'superusuario' || actor.canManageUser2FA;
+    const canGrantConfigurePlazos = actor.rol === 'superusuario' || actor.canConfigurePlazos;
     try {
       const stmt = db.prepare(`
-        INSERT INTO custom_roles (nombre, descripcion, canCreate, canEdit, canDelete, readOnly, canExport, canResetCounters, canChangeUserPasswords, canManageUser2FA, allowedModules, allDelegacionesAccess, canAdminModules, isSystem, createdAt)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+        INSERT INTO custom_roles (nombre, descripcion, canCreate, canEdit, canDelete, readOnly, canExport, canResetCounters, canChangeUserPasswords, canManageUser2FA, canConfigurePlazos, allowedModules, allDelegacionesAccess, canAdminModules, isSystem, createdAt)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
       `);
       const info = stmt.run(
         roleName,
@@ -3464,6 +3615,7 @@ function setupApiRoutes(app: express.Express) {
         isReadOnly ? 0 : (r.canResetCounters ? 1 : 0),
         isReadOnly ? 0 : (canGrantChangePw && r.canChangeUserPasswords ? 1 : 0),
         isReadOnly ? 0 : (canGrantManage2FA && r.canManageUser2FA ? 1 : 0),
+        isReadOnly ? 0 : (canGrantConfigurePlazos && r.canConfigurePlazos ? 1 : 0),
         JSON.stringify(safeMods),
         actor.rol === 'superusuario' && r.allDelegacionesAccess ? 1 : 0,
         isReadOnly ? 0 : (actor.rol === 'superusuario' && r.canAdminModules ? 1 : 0),
@@ -3496,6 +3648,7 @@ function setupApiRoutes(app: express.Express) {
     const safeMods = isSuper ? rawMods : rawMods.filter((m: string) => m !== 'auditoria');
     const canGrantChangePw = actor.rol === 'superusuario' || actor.canChangeUserPasswords;
     const canGrantManage2FA = actor.rol === 'superusuario' || actor.canManageUser2FA;
+    const canGrantConfigurePlazos = actor.rol === 'superusuario' || actor.canConfigurePlazos;
 
     try {
       const stmt = db.prepare(`
@@ -3510,6 +3663,7 @@ function setupApiRoutes(app: express.Express) {
           canResetCounters = ?,
           canChangeUserPasswords = ?,
           canManageUser2FA = ?,
+          canConfigurePlazos = ?,
           allowedModules = ?,
           allDelegacionesAccess = ?,
           canAdminModules = ?
@@ -3526,6 +3680,7 @@ function setupApiRoutes(app: express.Express) {
         isSuper ? 1 : (isReadOnly ? 0 : (r.canResetCounters ? 1 : 0)),
         isSuper ? 1 : (isReadOnly ? 0 : (canGrantChangePw ? (r.canChangeUserPasswords ? 1 : 0) : (existing.canChangeUserPasswords ? 1 : 0))),
         isSuper ? 1 : (isReadOnly ? 0 : (canGrantManage2FA ? (r.canManageUser2FA ? 1 : 0) : (existing.canManageUser2FA ? 1 : 0))),
+        isSuper ? 1 : (isReadOnly ? 0 : (canGrantConfigurePlazos ? (r.canConfigurePlazos ? 1 : 0) : (existing.canConfigurePlazos ? 1 : 0))),
         JSON.stringify(safeMods),
         isSuper ? 1 : (actor.rol === 'superusuario' ? (r.allDelegacionesAccess ? 1 : 0) : (existing.allDelegacionesAccess ? 1 : 0)),
         isSuper ? 1 : (isReadOnly ? 0 : (actor.rol === 'superusuario' ? (r.canAdminModules ? 1 : 0) : (existing.canAdminModules ? 1 : 0))),
@@ -3708,11 +3863,11 @@ function setupApiRoutes(app: express.Express) {
       const stmt = db.prepare(`
         INSERT OR REPLACE INTO elementos_peritados (
           id, expedienteId, expedienteNro, anio, caratula, fechaIngreso, fechaPericia,
-          informeTecnicoNro, personalDiligenciamiento, elemento, marca, modelo,
+          informeTecnicoNro, personalDiligenciamiento, operador, elemento, marca, modelo,
           serie, imei, tareaRealizada, capacidad, color, estadoFisico, colorEstado, precinto, claveAcceso,
           estadoPericia, resultadoDetalle, observaciones, createdAt, updatedAt, delegacionId
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `);
       const info = stmt.run(
         el.id || null,
@@ -3724,6 +3879,7 @@ function setupApiRoutes(app: express.Express) {
         el.fechaPericia || '',
         el.informeTecnicoNro || '',
         el.personalDiligenciamiento || '',
+        el.operador || '',
         el.elemento || '',
         el.marca || '',
         el.modelo || '',
@@ -3763,7 +3919,7 @@ function setupApiRoutes(app: express.Express) {
       const stmt = db.prepare(`
         UPDATE elementos_peritados SET
           expedienteId = ?, expedienteNro = ?, anio = ?, caratula = ?, fechaIngreso = ?, fechaPericia = ?,
-          informeTecnicoNro = ?, personalDiligenciamiento = ?, elemento = ?, marca = ?, modelo = ?,
+          informeTecnicoNro = ?, personalDiligenciamiento = ?, operador = ?, elemento = ?, marca = ?, modelo = ?,
           serie = ?, imei = ?, tareaRealizada = ?, capacidad = ?, color = ?, estadoFisico = ?, colorEstado = ?, precinto = ?, claveAcceso = ?,
           estadoPericia = ?, resultadoDetalle = ?, observaciones = ?, updatedAt = ?, delegacionId = ?
         WHERE id = ?
@@ -3777,6 +3933,7 @@ function setupApiRoutes(app: express.Express) {
         el.fechaPericia || '',
         el.informeTecnicoNro || '',
         el.personalDiligenciamiento || '',
+        el.operador || '',
         el.elemento || '',
         el.marca || '',
         el.modelo || '',
@@ -5052,6 +5209,7 @@ function setupApiRoutes(app: express.Express) {
         canResetCounters: isSuper ? true : (isReadOnly ? false : Boolean(r.canResetCounters)),
         canChangeUserPasswords: isSuper ? true : (isReadOnly ? false : Boolean(r.canChangeUserPasswords)),
         canManageUser2FA: isSuper ? true : (isReadOnly ? false : Boolean(r.canManageUser2FA)),
+        canConfigurePlazos: isSuper ? true : (isReadOnly ? false : Boolean(r.canConfigurePlazos)),
         allDelegacionesAccess: Boolean(r.allDelegacionesAccess),
         canAdminModules: isSuper ? true : (isReadOnly ? false : Boolean(r.canAdminModules)),
         isSystem: Boolean(r.isSystem),
@@ -5125,7 +5283,7 @@ function setupApiRoutes(app: express.Express) {
     const delParams = filter.params;
 
     const sanitizedUsers = actor.rol === 'superusuario'
-      ? (db.prepare('SELECT id, username, email, nombreApellido, rol, delegacionId, canCreate, canEdit, canDelete, readOnly, canExport, canResetCounters, allowedModules, allowedDelegacionIds, canAdminModules FROM users').all())
+      ? (db.prepare('SELECT id, username, email, nombreApellido, rol, delegacionId, canCreate, canEdit, canDelete, readOnly, canExport, canResetCounters, canConfigurePlazos, allowedModules, allowedDelegacionIds, canAdminModules FROM users').all())
       : [];
 
     const backup = {
@@ -5621,11 +5779,11 @@ function setupApiRoutes(app: express.Express) {
           const insertElem = db.prepare(`
             INSERT OR REPLACE INTO elementos_peritados (
               id, expedienteId, expedienteNro, anio, caratula, fechaIngreso, fechaPericia,
-              informeTecnicoNro, personalDiligenciamiento, elemento, marca, modelo,
+              informeTecnicoNro, personalDiligenciamiento, operador, elemento, marca, modelo,
               serie, imei, tareaRealizada, capacidad, color, estadoFisico, colorEstado, precinto, claveAcceso,
               estadoPericia, resultadoDetalle, observaciones, createdAt, updatedAt, delegacionId
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
           `);
           for (const item of data.elementosPeritados) {
             const t = parseDateToTimeServer(item.fechaPericia || item.fechaIngreso || item.createdAt);
@@ -5640,6 +5798,7 @@ function setupApiRoutes(app: express.Express) {
                 item.fechaPericia || '',
                 item.informeTecnicoNro || '',
                 item.personalDiligenciamiento || '',
+                item.operador || '',
                 item.elemento || '',
                 item.marca || '',
                 item.modelo || '',

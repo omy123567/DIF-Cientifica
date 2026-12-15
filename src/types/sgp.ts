@@ -56,6 +56,10 @@ export interface ExpedienteCustomFields {
   informeTecnicoSerie?: InformeTecnicoSerie;
   fechaPericia?: string;
   fechaRecepcionElementos?: string;
+  modalidadRecepcionElementos?: 'YA_RECIBIDOS' | 'A_RETIRAR';
+  fechaRetiroElementos?: string;
+  retiroLugar?: string;
+  retiroObservaciones?: string;
   personalDiligenciamiento?: string;
 }
 
@@ -71,6 +75,7 @@ export interface ElementoPeritado {
   fechaPericia?: string;
   informeTecnicoNro?: string;
   personalDiligenciamiento?: string;
+  operador?: string;
   elemento: string;
   marca: string;
   modelo: string;
@@ -465,6 +470,7 @@ export interface CustomRoleDefinition {
   canResetCounters?: boolean;
   canChangeUserPasswords?: boolean;
   canManageUser2FA?: boolean;
+  canConfigurePlazos?: boolean;
   allowedModules: string[];
   allDelegacionesAccess?: boolean;
   canAdminModules?: boolean;
@@ -488,6 +494,7 @@ export interface SisPolUser {
   canResetCounters?: boolean;
   canChangeUserPasswords?: boolean;
   canManageUser2FA?: boolean;
+  canConfigurePlazos?: boolean;
   allowedModules?: string[];
   allowedDelegacionIds?: number[];
   canAdminModules?: boolean;

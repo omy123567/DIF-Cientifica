@@ -1450,9 +1450,15 @@ export function generateExpedienteCasoReportDoc(
     );
   }
   if (fc.fechaRecepcionElementos) {
+    const isRetiro =
+      custom.modalidadRecepcionElementos === 'A_RETIRAR' ||
+      (!custom.fechaRecepcionElementos && Boolean(custom.fechaRetiroElementos));
+    const elemSitText = isRetiro
+      ? `A RETIRAR — Fecha programada: ${safeText(custom.fechaRetiroElementos, 'Pendiente')}${custom.retiroLugar ? ` | Lugar: ${custom.retiroLugar}` : ''}${custom.retiroObservaciones ? ` | ${custom.retiroObservaciones}` : ''}`
+      : `Recepcionados en División — Fecha: ${safeText(custom.fechaRecepcionElementos, 'Pendiente de registro')}`;
     section1Rows.push([
-      'Recepción de Elementos a Peritar',
-      safeText(custom.fechaRecepcionElementos, 'Pendiente de registro')
+      'Situación de Elementos a Peritar',
+      elemSitText
     ]);
   }
   if (fc.datosOficio) {
@@ -1531,28 +1537,22 @@ export function generateExpedienteCasoReportDoc(
     doc.setTextColor(3, 105, 161);
     doc.text(`${roman(sectionIdx++)}. PERSONAL POLICIAL INVOLUCRADO (CAUSA PPI)`, 14, currentY);
 
-    const ppiRows: any[][] = [
-      [
-        safeText(custom.ppiJerarquia, '-'),
-        safeText(custom.ppiApellidoNombre, '-'),
-        safeText(custom.ppiPlaza, '-'),
-        safeText(custom.ppiDni, '-'),
-        safeText(custom.ppiDetalles, '-')
-      ]
-    ];
-    if (Array.isArray(custom.personalPolicialInvolucrado)) {
-      custom.personalPolicialInvolucrado.forEach((p: any) => {
-        if (p?.apellidoNombre && p.apellidoNombre !== custom.ppiApellidoNombre) {
-          ppiRows.push([
+    const ppiRows: any[][] =
+      Array.isArray(custom.personalPolicialInvolucrado) && custom.personalPolicialInvolucrado.length > 0
+        ? custom.personalPolicialInvolucrado.map((p: any) => [
             safeText(p.jerarquia, '-'),
             safeText(p.apellidoNombre, '-'),
             safeText(p.plaza, '-'),
             safeText(p.dni, '-'),
             safeText(p.observaciones || p.situacionRevista, '-')
-          ]);
-        }
-      });
-    }
+          ])
+        : [[
+            safeText(custom.ppiJerarquia, '-'),
+            safeText(custom.ppiApellidoNombre, '-'),
+            safeText(custom.ppiPlaza, '-'),
+            safeText(custom.ppiDni, '-'),
+            safeText(custom.ppiDetalles, '-')
+          ]];
 
     autoTable(doc, {
       startY: currentY + 2.5,
@@ -1605,6 +1605,7 @@ export function generateExpedienteCasoReportDoc(
               const resAndObs = [
                 el.resultadoDetalle ? `Res.: ${el.resultadoDetalle}` : '',
                 el.observaciones ? `Obs.: ${el.observaciones}` : '',
+                el.operador ? `Operador: ${el.operador}` : '',
                 el.fechaPericia || el.personalDiligenciamiento
                   ? `(${[el.fechaPericia, el.personalDiligenciamiento].filter(Boolean).join(' - ')})`
                   : ''
@@ -1615,7 +1616,11 @@ export function generateExpedienteCasoReportDoc(
             }
             return [
               ...baseCols,
-              [el.fechaPericia || '', el.personalDiligenciamiento || ''].filter(Boolean).join('\n') || '-'
+              [
+                el.fechaPericia || '',
+                el.personalDiligenciamiento || '',
+                el.operador ? `Op.: ${el.operador}` : ''
+              ].filter(Boolean).join('\n') || '-'
             ];
           })
         : [
@@ -1957,7 +1962,8 @@ export function generateElementosPeritadosReportDoc(
       .join('\n') || '-';
     const periciaStr = [
       el.fechaPericia ? `Fecha: ${el.fechaPericia}` : '',
-      el.personalDiligenciamiento ? `Perito: ${el.personalDiligenciamiento}` : ''
+      el.personalDiligenciamiento ? `Perito: ${el.personalDiligenciamiento}` : '',
+      el.operador ? `Op.: ${el.operador}` : ''
     ]
       .filter(Boolean)
       .join('\n') || '-';

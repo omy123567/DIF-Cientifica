@@ -12,6 +12,7 @@ export interface ResolvedPermissions {
   canAdminModules: boolean;
   canChangeUserPasswords: boolean;
   canManageUser2FA: boolean;
+  canConfigurePlazos: boolean;
 }
 
 export function resolveUserPermissions(user?: SisPolUser | null): ResolvedPermissions {
@@ -26,7 +27,8 @@ export function resolveUserPermissions(user?: SisPolUser | null): ResolvedPermis
       canResetCounters: false,
       canAdminModules: false,
       canChangeUserPasswords: false,
-      canManageUser2FA: false
+      canManageUser2FA: false,
+      canConfigurePlazos: false
     };
   }
 
@@ -41,7 +43,8 @@ export function resolveUserPermissions(user?: SisPolUser | null): ResolvedPermis
       canResetCounters: true,
       canAdminModules: true,
       canChangeUserPasswords: true,
-      canManageUser2FA: true
+      canManageUser2FA: true,
+      canConfigurePlazos: true
     };
   }
 
@@ -62,7 +65,8 @@ export function resolveUserPermissions(user?: SisPolUser | null): ResolvedPermis
       canResetCounters: false,
       canAdminModules: false,
       canChangeUserPasswords: false,
-      canManageUser2FA: false
+      canManageUser2FA: false,
+      canConfigurePlazos: false
     };
   }
 
@@ -82,10 +86,14 @@ export function resolveUserPermissions(user?: SisPolUser | null): ResolvedPermis
   const canAdminModules = Boolean(user.canAdminModules);
   const canChangeUserPasswords = Boolean(user.canChangeUserPasswords);
   const canManageUser2FA = Boolean(user.canManageUser2FA);
+  const canConfigurePlazos =
+    user.canConfigurePlazos !== undefined
+      ? Boolean(user.canConfigurePlazos)
+      : rolLower === 'administrador';
 
   return {
     isSuperuser: false,
-    readOnly: !canCreate && !canEdit && !canDelete && !canChangeUserPasswords && !canManageUser2FA,
+    readOnly: !canCreate && !canEdit && !canDelete && !canChangeUserPasswords && !canManageUser2FA && !canConfigurePlazos,
     canCreate,
     canEdit,
     canDelete,
@@ -93,7 +101,8 @@ export function resolveUserPermissions(user?: SisPolUser | null): ResolvedPermis
     canResetCounters,
     canAdminModules,
     canChangeUserPasswords,
-    canManageUser2FA
+    canManageUser2FA,
+    canConfigurePlazos
   };
 }
 
@@ -136,6 +145,7 @@ export function usePermissions(): ResolvedPermissions {
     canResetCounters: false,
     canAdminModules: false,
     canChangeUserPasswords: false,
-    canManageUser2FA: false
+    canManageUser2FA: false,
+    canConfigurePlazos: false
   };
 }

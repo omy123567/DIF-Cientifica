@@ -264,14 +264,25 @@ export const FechaRecepcionElementosModal: React.FC<FechaRecepcionElementosModal
   onClose,
   onSuccess
 }) => {
+  const [modalidad, setModalidad] = useState<'YA_RECIBIDOS' | 'A_RETIRAR'>('YA_RECIBIDOS');
   const [fechaRecepcion, setFechaRecepcion] = useState('');
+  const [fechaRetiro, setFechaRetiro] = useState('');
+  const [retiroLugar, setRetiroLugar] = useState('');
+  const [retiroObservaciones, setRetiroObservaciones] = useState('');
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
     if (!expediente) return;
     const custom = parseCustomFields(expediente.customFieldsJson);
+    const isRetiro =
+      custom.modalidadRecepcionElementos === 'A_RETIRAR' ||
+      (!custom.fechaRecepcionElementos && Boolean(custom.fechaRetiroElementos));
+    setModalidad(isRetiro ? 'A_RETIRAR' : 'YA_RECIBIDOS');
     setFechaRecepcion(custom.fechaRecepcionElementos || todayDdmmyyyy());
+    setFechaRetiro(custom.fechaRetiroElementos || todayDdmmyyyy());
+    setRetiroLugar(custom.retiroLugar || expediente.dependenciaSolicitante || '');
+    setRetiroObservaciones(custom.retiroObservaciones || '');
     setErrorMsg(null);
   }, [expediente]);
 
@@ -279,15 +290,30 @@ export const FechaRecepcionElementosModal: React.FC<FechaRecepcionElementosModal
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!fechaRecepcion.trim()) {
+    if (modalidad === 'YA_RECIBIDOS' && !fechaRecepcion.trim()) {
       setErrorMsg('Debe ingresar la Fecha de Recepción de Elementos a Peritar.');
+      return;
+    }
+    if (modalidad === 'A_RETIRAR' && !fechaRetiro.trim()) {
+      setErrorMsg('Debe ingresar la Fecha Programada de Retiro de Elementos.');
       return;
     }
     setSaving(true);
     setErrorMsg(null);
     try {
       const custom = parseCustomFields(expediente.customFieldsJson);
-      custom.fechaRecepcionElementos = fechaRecepcion.trim();
+      custom.modalidadRecepcionElementos = modalidad;
+      if (modalidad === 'YA_RECIBIDOS') {
+        custom.fechaRecepcionElementos = fechaRecepcion.trim();
+        custom.fechaRetiroElementos = undefined;
+        custom.retiroLugar = undefined;
+        custom.retiroObservaciones = undefined;
+      } else {
+        custom.fechaRetiroElementos = fechaRetiro.trim();
+        custom.retiroLugar = retiroLugar.trim() || undefined;
+        custom.retiroObservaciones = retiroObservaciones.trim() || undefined;
+        custom.fechaRecepcionElementos = undefined;
+      }
 
       await sgpManager.saveExpediente({
         ...expediente,
@@ -297,27 +323,27 @@ export const FechaRecepcionElementosModal: React.FC<FechaRecepcionElementosModal
       await onSuccess();
       onClose();
     } catch (err: any) {
-      setErrorMsg(err?.message || 'Error al guardar la fecha de recepción de elementos.');
+      setErrorMsg(err?.message || 'Error al guardar la situación de elementos a peritar.');
     } finally {
       setSaving(false);
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 overflow-y-auto">
       <form
         noValidate
         onSubmit={handleSubmit}
-        className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4"
+        className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4"
       >
         <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
           <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400">
+            <div className={`p-2 rounded-xl ${modalidad === 'A_RETIRAR' ? 'bg-orange-500/10 text-orange-600 dark:text-orange-400' : 'bg-amber-500/10 text-amber-600 dark:text-amber-400'}`}>
               <PackageCheck className="w-5 h-5" />
             </div>
             <div>
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                Recepción de Elementos a Peritar
+                Situación de Elementos a Peritar
               </h3>
               <p className="text-[11px] text-slate-500 font-mono">
                 Expte. N° {expediente.nroExpediente}/{expediente.anio}
@@ -329,38 +355,134 @@ export const FechaRecepcionElementosModal: React.FC<FechaRecepcionElementosModal
           </button>
         </div>
 
-        <div className="p-3 rounded-xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/50 text-xs text-amber-900 dark:text-amber-200">
-          Al registrar esta fecha quedará habilitada la opción <strong>Agregar / Ver Elementos</strong> y la carga de resultados por elemento en este expediente.
+        {/* Circunstancia Selector */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <button
+            type="button"
+            onClick={() => setModalidad('YA_RECIBIDOS')}
+            className={`text-left p-3 rounded-xl border transition-all ${
+              modalidad === 'YA_RECIBIDOS'
+                ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-500 ring-1 ring-amber-500/40'
+                : 'bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700 hover:border-slate-300'
+            }`}
+          >
+            <div className="text-xs font-bold text-slate-900 dark:text-white">
+              Ya se tienen los elementos
+            </div>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+              Los dispositivos ya ingresaron físicamente a la División.
+            </p>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setModalidad('A_RETIRAR')}
+            className={`text-left p-3 rounded-xl border transition-all ${
+              modalidad === 'A_RETIRAR'
+                ? 'bg-orange-50 dark:bg-orange-950/40 border-orange-500 ring-1 ring-orange-500/40'
+                : 'bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700 hover:border-slate-300'
+            }`}
+          >
+            <div className="text-xs font-bold text-slate-900 dark:text-white">
+              Se deben retirar los elementos
+            </div>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+              Programar fecha de retiro e incluir en el Calendario.
+            </p>
+          </button>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div>
-            <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-              Fecha de Recepción <span className="text-rose-500 font-bold">*</span>
-            </label>
-            <input
-              type="text"
-              required
-              value={fechaRecepcion}
-              onChange={(e) => setFechaRecepcion(e.target.value)}
-              placeholder="DD/MM/AAAA"
-              className="w-full px-3 py-2 text-sm font-mono tabular-nums rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-              Selector de Calendario
-            </label>
-            <input
-              type="date"
-              value={ddmmyyyyToIso(fechaRecepcion)}
-              onChange={(e) => {
-                if (e.target.value) setFechaRecepcion(isoToDdmmyyyy(e.target.value));
-              }}
-              className="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
-            />
-          </div>
+        <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/70 text-xs text-slate-600 dark:text-slate-300">
+          Al confirmar esta información quedará habilitada la opción <strong>Agregar / Ver Elementos</strong> y la carga de resultados por elemento en este expediente.
         </div>
+
+        {modalidad === 'YA_RECIBIDOS' ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                Fecha de Recepción <span className="text-rose-500 font-bold">*</span>
+              </label>
+              <input
+                type="text"
+                required
+                value={fechaRecepcion}
+                onChange={(e) => setFechaRecepcion(e.target.value)}
+                placeholder="DD/MM/AAAA"
+                className="w-full px-3 py-2 text-sm font-mono tabular-nums rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                Selector de Calendario
+              </label>
+              <input
+                type="date"
+                value={ddmmyyyyToIso(fechaRecepcion)}
+                onChange={(e) => {
+                  if (e.target.value) setFechaRecepcion(isoToDdmmyyyy(e.target.value));
+                }}
+                className="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
+              />
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  Fecha de Retiro <span className="text-rose-500 font-bold">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={fechaRetiro}
+                  onChange={(e) => setFechaRetiro(e.target.value)}
+                  placeholder="DD/MM/AAAA"
+                  className="w-full px-3 py-2 text-sm font-mono tabular-nums rounded-xl border border-orange-300 dark:border-orange-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  Selector de Calendario
+                </label>
+                <input
+                  type="date"
+                  value={ddmmyyyyToIso(fechaRetiro)}
+                  onChange={(e) => {
+                    if (e.target.value) setFechaRetiro(isoToDdmmyyyy(e.target.value));
+                  }}
+                  className="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                Dependencia / Lugar de Retiro
+              </label>
+              <input
+                type="text"
+                value={retiroLugar}
+                onChange={(e) => setRetiroLugar(e.target.value)}
+                placeholder="Ej. Juzgado de Instrucción N° 1 / Comisaría Seccional 3ra..."
+                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                Observaciones para el Retiro
+              </label>
+              <input
+                type="text"
+                value={retiroObservaciones}
+                onChange={(e) => setRetiroObservaciones(e.target.value)}
+                placeholder="Horario, persona de contacto o indicación de diligencia..."
+                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
+              />
+            </div>
+          </div>
+        )}
 
         {errorMsg && (
           <div className="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs font-semibold">
@@ -379,10 +501,20 @@ export const FechaRecepcionElementosModal: React.FC<FechaRecepcionElementosModal
           <button
             type="submit"
             disabled={saving}
-            className="flex items-center gap-1.5 px-5 py-2 text-xs font-bold text-white bg-amber-600 hover:bg-amber-700 rounded-xl shadow-md disabled:opacity-50"
+            className={`flex items-center gap-1.5 px-5 py-2 text-xs font-bold text-white rounded-xl shadow-md disabled:opacity-50 ${
+              modalidad === 'A_RETIRAR'
+                ? 'bg-orange-600 hover:bg-orange-700'
+                : 'bg-amber-600 hover:bg-amber-700'
+            }`}
           >
             <Save className="w-4 h-4" />
-            <span>{saving ? 'Guardando...' : 'Confirmar Recepción'}</span>
+            <span>
+              {saving
+                ? 'Guardando...'
+                : modalidad === 'A_RETIRAR'
+                ? 'Confirmar Fecha de Retiro'
+                : 'Confirmar Recepción'}
+            </span>
           </button>
         </div>
       </form>
@@ -738,12 +870,16 @@ export const AgregarElementosModal: React.FC<AgregarElementosModalProps> = ({
     estadoPericia?: EstadoElementoPericia;
     fechaPericia?: string;
     personalDiligenciamiento?: string;
+    operador?: string;
     resultadoDetalle?: string;
     observaciones?: string;
   }>({});
 
   const [localFechaRecepcion, setLocalFechaRecepcion] = useState('');
+  const [localFechaRetiro, setLocalFechaRetiro] = useState('');
+  const [quickModalidad, setQuickModalidad] = useState<'YA_RECIBIDOS' | 'A_RETIRAR'>('YA_RECIBIDOS');
   const [quickFechaInput, setQuickFechaInput] = useState(todayDdmmyyyy());
+  const [quickRetiroLugar, setQuickRetiroLugar] = useState('');
   const [savingQuickFecha, setSavingQuickFecha] = useState(false);
   const [saving, setSaving] = useState(false);
   const [savedFeedback, setSavedFeedback] = useState<string | null>(null);
@@ -780,8 +916,12 @@ export const AgregarElementosModal: React.FC<AgregarElementosModalProps> = ({
   useEffect(() => {
     if (expediente) {
       const customExp = parseCustomFields(expediente.customFieldsJson);
+      const isRet = customExp.modalidadRecepcionElementos === 'A_RETIRAR' || (!customExp.fechaRecepcionElementos && Boolean(customExp.fechaRetiroElementos));
       setLocalFechaRecepcion(customExp.fechaRecepcionElementos || '');
-      setQuickFechaInput(customExp.fechaRecepcionElementos || todayDdmmyyyy());
+      setLocalFechaRetiro(customExp.fechaRetiroElementos || '');
+      setQuickModalidad(isRet ? 'A_RETIRAR' : 'YA_RECIBIDOS');
+      setQuickFechaInput(customExp.fechaRecepcionElementos || customExp.fechaRetiroElementos || todayDdmmyyyy());
+      setQuickRetiroLugar(customExp.retiroLugar || expediente.dependenciaSolicitante || '');
       resetFormFields();
       setSavedFeedback(null);
       setErrorMsg(null);
@@ -792,11 +932,17 @@ export const AgregarElementosModal: React.FC<AgregarElementosModalProps> = ({
   if (!expediente) return null;
 
   const custom = parseCustomFields(expediente.customFieldsJson);
-  const fechaRecepcionHabilitada = Boolean((localFechaRecepcion || custom.fechaRecepcionElementos || '').trim());
+  const fechaRecepcionHabilitada = Boolean(
+    (localFechaRecepcion || custom.fechaRecepcionElementos || localFechaRetiro || custom.fechaRetiroElementos || '').trim()
+  );
 
   const handleSaveQuickFechaRecepcion = async () => {
     if (!quickFechaInput.trim()) {
-      setErrorMsg('Ingrese la fecha de recepción de elementos.');
+      setErrorMsg(
+        quickModalidad === 'A_RETIRAR'
+          ? 'Ingrese la fecha programada de retiro de elementos.'
+          : 'Ingrese la fecha de recepción de elementos.'
+      );
       return;
     }
     setSavingQuickFecha(true);
@@ -804,17 +950,36 @@ export const AgregarElementosModal: React.FC<AgregarElementosModalProps> = ({
     try {
       const updatedCustom: ExpedienteCustomFields = {
         ...custom,
-        fechaRecepcionElementos: quickFechaInput.trim()
+        modalidadRecepcionElementos: quickModalidad,
+        ...(quickModalidad === 'YA_RECIBIDOS'
+          ? {
+              fechaRecepcionElementos: quickFechaInput.trim(),
+              fechaRetiroElementos: undefined,
+              retiroLugar: undefined,
+              retiroObservaciones: undefined
+            }
+          : {
+              fechaRetiroElementos: quickFechaInput.trim(),
+              retiroLugar: quickRetiroLugar.trim() || undefined,
+              fechaRecepcionElementos: undefined
+            })
       };
       await sgpManager.saveExpediente({
         ...expediente,
         customFieldsJson: JSON.stringify(updatedCustom)
       });
-      setLocalFechaRecepcion(quickFechaInput.trim());
-      setSavedFeedback(`Recepción de elementos registrada: ${quickFechaInput.trim()}. Carga habilitada.`);
+      if (quickModalidad === 'YA_RECIBIDOS') {
+        setLocalFechaRecepcion(quickFechaInput.trim());
+        setLocalFechaRetiro('');
+        setSavedFeedback(`Recepción de elementos registrada: ${quickFechaInput.trim()}. Carga habilitada.`);
+      } else {
+        setLocalFechaRetiro(quickFechaInput.trim());
+        setLocalFechaRecepcion('');
+        setSavedFeedback(`Fecha de retiro programada: ${quickFechaInput.trim()}. Carga habilitada.`);
+      }
       await onSuccess();
     } catch (err: any) {
-      setErrorMsg(err?.message || 'No se pudo guardar la fecha de recepción.');
+      setErrorMsg(err?.message || 'No se pudo guardar la situación de elementos.');
     } finally {
       setSavingQuickFecha(false);
     }
@@ -852,6 +1017,7 @@ export const AgregarElementosModal: React.FC<AgregarElementosModalProps> = ({
       estadoPericia: el.estadoPericia,
       fechaPericia: el.fechaPericia,
       personalDiligenciamiento: el.personalDiligenciamiento,
+      operador: el.operador,
       resultadoDetalle: el.resultadoDetalle,
       observaciones: el.observaciones
     };
@@ -898,6 +1064,7 @@ export const AgregarElementosModal: React.FC<AgregarElementosModalProps> = ({
         personalDiligenciamiento: editingId
           ? (preserved.personalDiligenciamiento || '')
           : (custom.personalDiligenciamiento || expediente.personalAsignado || ''),
+        operador: editingId ? (preserved.operador || '') : '',
         elemento: elemento.trim(),
         marca: marca.trim(),
         modelo: fieldProfile.showModelo ? modelo.trim() : '',
@@ -1074,12 +1241,38 @@ export const AgregarElementosModal: React.FC<AgregarElementosModalProps> = ({
               <div className="flex items-start gap-2.5 text-xs text-amber-900 dark:text-amber-200">
                 <Lock className="w-4 h-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
                 <div>
-                  <div className="font-bold">Fecha de Recepción de Elementos Pendiente</div>
+                  <div className="font-bold">Situación de Elementos Pendiente</div>
                   <p className="mt-0.5">
-                    Para habilitar la carga de nuevos elementos informáticos, registre primero la fecha de recepción de elementos a peritar.
+                    Indique si los elementos ya se encuentran recepcionados en la División o si deben retirarse en una fecha programada para habilitar la carga.
                   </p>
                 </div>
               </div>
+
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => setQuickModalidad('YA_RECIBIDOS')}
+                  className={`px-3 py-1.5 text-xs font-bold rounded-lg border transition-colors ${
+                    quickModalidad === 'YA_RECIBIDOS'
+                      ? 'bg-amber-600 text-white border-amber-600'
+                      : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-amber-300 dark:border-amber-700'
+                  }`}
+                >
+                  Ya se tienen los elementos
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setQuickModalidad('A_RETIRAR')}
+                  className={`px-3 py-1.5 text-xs font-bold rounded-lg border transition-colors ${
+                    quickModalidad === 'A_RETIRAR'
+                      ? 'bg-orange-600 text-white border-orange-600'
+                      : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-amber-300 dark:border-amber-700'
+                  }`}
+                >
+                  Se deben retirar (Fecha de retiro)
+                </button>
+              </div>
+
               <div className="flex flex-wrap items-center gap-2">
                 <input
                   type="text"
@@ -1096,13 +1289,30 @@ export const AgregarElementosModal: React.FC<AgregarElementosModalProps> = ({
                   }}
                   className="px-2 py-1.5 text-xs rounded-lg border border-amber-300 dark:border-amber-700 bg-white dark:bg-slate-900"
                 />
+                {quickModalidad === 'A_RETIRAR' && (
+                  <input
+                    type="text"
+                    value={quickRetiroLugar}
+                    onChange={(e) => setQuickRetiroLugar(e.target.value)}
+                    placeholder="Lugar / Dependencia de retiro..."
+                    className="flex-1 min-w-[180px] px-3 py-1.5 text-xs rounded-lg border border-orange-300 dark:border-orange-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                  />
+                )}
                 <button
                   type="button"
                   onClick={handleSaveQuickFechaRecepcion}
                   disabled={savingQuickFecha}
-                  className="px-3.5 py-1.5 text-xs font-bold bg-amber-600 hover:bg-amber-700 text-white rounded-lg disabled:opacity-50"
+                  className={`px-3.5 py-1.5 text-xs font-bold text-white rounded-lg disabled:opacity-50 ${
+                    quickModalidad === 'A_RETIRAR'
+                      ? 'bg-orange-600 hover:bg-orange-700'
+                      : 'bg-amber-600 hover:bg-amber-700'
+                  }`}
                 >
-                  {savingQuickFecha ? 'Guardando...' : 'Guardar Fecha y Habilitar Carga'}
+                  {savingQuickFecha
+                    ? 'Guardando...'
+                    : quickModalidad === 'A_RETIRAR'
+                    ? 'Guardar Fecha de Retiro y Habilitar'
+                    : 'Guardar Fecha y Habilitar Carga'}
                 </button>
               </div>
             </div>
@@ -1723,6 +1933,7 @@ export const ElementoResultadosModal: React.FC<ElementoResultadosModalProps> = (
   const [localAddedTareas, setLocalAddedTareas] = useState<string[]>([]);
   const [fechaPericia, setFechaPericia] = useState('');
   const [personalDiligenciamiento, setPersonalDiligenciamiento] = useState('');
+  const [operador, setOperador] = useState('');
   const [claveAcceso, setClaveAcceso] = useState('');
   const [observaciones, setObservaciones] = useState('');
   const [saving, setSaving] = useState(false);
@@ -1760,6 +1971,7 @@ export const ElementoResultadosModal: React.FC<ElementoResultadosModalProps> = (
     setPersonalDiligenciamiento(
       selectedElement.personalDiligenciamiento || custom.personalDiligenciamiento || expediente?.personalAsignado || ''
     );
+    setOperador(selectedElement.operador || '');
     setClaveAcceso(selectedElement.claveAcceso || '');
     setObservaciones(selectedElement.observaciones || '');
     setSavedMsg(null);
@@ -1811,6 +2023,7 @@ export const ElementoResultadosModal: React.FC<ElementoResultadosModalProps> = (
         tareaRealizada: String(resolvedTarea ?? '').trim() || selectedElement.tareaRealizada || '',
         fechaPericia: String(fechaPericia ?? '').trim(),
         personalDiligenciamiento: String(personalDiligenciamiento ?? '').trim(),
+        operador: String(operador ?? '').trim(),
         claveAcceso: selectedProfile.showClaveAcceso ? String(claveAcceso ?? '').trim() : '',
         observaciones: String(observaciones ?? '').trim(),
         updatedAt: new Date().toISOString()
@@ -1925,7 +2138,7 @@ export const ElementoResultadosModal: React.FC<ElementoResultadosModalProps> = (
 
               {selectedElement && (
                 <form noValidate onSubmit={handleSubmit} className="space-y-4 pt-3 border-t border-slate-200 dark:border-slate-800">
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                         Estado Pericia <span className="text-rose-500 font-bold">*</span>
@@ -1990,6 +2203,33 @@ export const ElementoResultadosModal: React.FC<ElementoResultadosModalProps> = (
                             (p) => `${p.jerarquia || ''} ${p.apellidoNombre || ''}`.trim() === personalDiligenciamiento
                           ) && (
                             <option value={personalDiligenciamiento}>{personalDiligenciamiento}</option>
+                          )}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                        Operador
+                      </label>
+                      <select
+                        value={operador}
+                        onChange={(e) => setOperador(e.target.value)}
+                        className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
+                      >
+                        <option value="">Seleccionar operador...</option>
+                        {personalList.map((p) => {
+                          const label = `${p.jerarquia || ''} ${p.apellidoNombre || ''}`.trim();
+                          return (
+                            <option key={`op-${p.id || label}`} value={label}>
+                              {label}
+                            </option>
+                          );
+                        })}
+                        {operador &&
+                          !personalList.some(
+                            (p) => `${p.jerarquia || ''} ${p.apellidoNombre || ''}`.trim() === operador
+                          ) && (
+                            <option value={operador}>{operador}</option>
                           )}
                       </select>
                     </div>
@@ -2128,6 +2368,249 @@ export const ElementoResultadosModal: React.FC<ElementoResultadosModalProps> = (
           )}
         </div>
       </div>
+    </div>
+  );
+};
+
+// ============================================================================
+// 6. MODAL: ESPECIFICAR COMO INFORME ENTREGADO (RÁPIDO DESDE BOTÓN DERECHO)
+// ============================================================================
+interface InformeEntregadoModalProps {
+  expediente: Expediente | null;
+  onClose: () => void;
+  onSuccess: () => void;
+}
+
+export const InformeEntregadoModal: React.FC<InformeEntregadoModalProps> = ({
+  expediente,
+  onClose,
+  onSuccess
+}) => {
+  const [fechaElevacion, setFechaElevacion] = useState('');
+  const [horaElevacion, setHoraElevacion] = useState('');
+  const [personalRecibeAjeno, setPersonalRecibeAjeno] = useState('');
+  const [nroNotaElevacion, setNroNotaElevacion] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!expediente) return;
+    const custom = parseCustomFields(expediente.customFieldsJson);
+    setFechaElevacion(expediente.fechaElevacion || todayDdmmyyyy());
+    setHoraElevacion(custom.horaElevacion || expediente.horaElevacion || nowHhmm());
+    setPersonalRecibeAjeno(custom.personalRecibeAjeno || expediente.personalRecibeAjeno || '');
+    setNroNotaElevacion(expediente.nroNotaElevacion || '');
+    setErrorMsg(null);
+  }, [expediente]);
+
+  if (!expediente) return null;
+
+  const custom = parseCustomFields(expediente.customFieldsJson);
+  const isAlreadyDelivered = custom.condicionElevacion === 'Entregado' || expediente.estado === 'Elevado';
+
+  const handleConfirmDelivered = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const resolvedFecha = fechaElevacion.trim() || todayDdmmyyyy();
+    const resolvedHora = horaElevacion.trim() || nowHhmm();
+
+    setSaving(true);
+    setErrorMsg(null);
+    try {
+      const nextCustom: ExpedienteCustomFields = {
+        ...custom,
+        condicionElevacion: 'Entregado',
+        horaElevacion: resolvedHora,
+        personalRecibeAjeno: personalRecibeAjeno.trim() || custom.personalRecibeAjeno
+      };
+
+      await sgpManager.saveExpediente({
+        ...expediente,
+        estado: 'Elevado',
+        fechaElevacion: resolvedFecha,
+        horaElevacion: resolvedHora,
+        personalRecibeAjeno: personalRecibeAjeno.trim() || expediente.personalRecibeAjeno || '',
+        nroNotaElevacion: nroNotaElevacion.trim() || expediente.nroNotaElevacion || '',
+        customFieldsJson: JSON.stringify(nextCustom)
+      });
+
+      await onSuccess();
+      onClose();
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'No se pudo marcar el informe como entregado.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleRevertDelivered = async () => {
+    setSaving(true);
+    setErrorMsg(null);
+    try {
+      const nextCustom: ExpedienteCustomFields = {
+        ...custom,
+        condicionElevacion: 'No entregado',
+        horaElevacion: '',
+        personalRecibeAjeno: ''
+      };
+      const fallbackEstado: Expediente['estado'] = custom.fechaPericia ? 'Diligenciado' : 'En Trámite';
+
+      await sgpManager.saveExpediente({
+        ...expediente,
+        estado: fallbackEstado,
+        fechaElevacion: '',
+        horaElevacion: '',
+        personalRecibeAjeno: '',
+        nroNotaElevacion: '',
+        customFieldsJson: JSON.stringify(nextCustom)
+      });
+
+      await onSuccess();
+      onClose();
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'No se pudo revertir el estado de entrega.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 overflow-y-auto">
+      <form
+        noValidate
+        onSubmit={handleConfirmDelivered}
+        className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4 my-6"
+      >
+        <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
+          <div className="flex items-center gap-2.5">
+            <div className="p-2 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+              <CheckCircle2 className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                {isAlreadyDelivered ? 'Informe Entregado' : 'Especificar como Informe Entregado'}
+              </h3>
+              <p className="text-[11px] text-slate-500 font-mono">
+                Expte. N° {expediente.nroExpediente}/{expediente.anio}
+                {custom.informeTecnicoNro ? ` • Inf. Téc. N° ${custom.informeTecnicoNro}/${expediente.anio}` : ''}
+              </p>
+            </div>
+          </div>
+          <button type="button" onClick={onClose} className="text-slate-400 hover:text-slate-600">
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {isAlreadyDelivered && (
+          <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-xs text-emerald-700 dark:text-emerald-300 flex items-center gap-2 font-semibold">
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            <span>Este expediente ya figura marcado como Informe Entregado. Puede actualizar los datos o revertir su estado.</span>
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+              Fecha de Entrega
+            </label>
+            <div className="flex gap-1.5">
+              <input
+                type="text"
+                value={fechaElevacion}
+                onChange={(e) => setFechaElevacion(e.target.value)}
+                placeholder="DD/MM/AAAA"
+                className="flex-1 px-3 py-2 text-xs font-mono rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
+              />
+              <input
+                type="date"
+                value={ddmmyyyyToIso(fechaElevacion)}
+                onChange={(e) => {
+                  if (e.target.value) setFechaElevacion(isoToDdmmyyyy(e.target.value));
+                }}
+                className="w-10 px-1 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
+                title="Elegir fecha"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+              Hora
+            </label>
+            <input
+              type="time"
+              value={horaElevacion}
+              onChange={(e) => setHoraElevacion(e.target.value)}
+              className="w-full px-3 py-2 text-xs font-mono rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
+            />
+          </div>
+        </div>
+
+        <div>
+          <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+            Persona / Dependencia que Recibe
+          </label>
+          <input
+            type="text"
+            value={personalRecibeAjeno}
+            onChange={(e) => setPersonalRecibeAjeno(e.target.value)}
+            placeholder="Opcional: apellido, nombre o juzgado receptor..."
+            className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
+          />
+        </div>
+
+        <div>
+          <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+            N° Nota / Oficio de Entrega
+          </label>
+          <input
+            type="text"
+            value={nroNotaElevacion}
+            onChange={(e) => setNroNotaElevacion(e.target.value)}
+            placeholder="Opcional: ej. Nota N° 118/26 - D.I.F."
+            className="w-full px-3 py-2 text-xs font-mono rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
+          />
+        </div>
+
+        {errorMsg && (
+          <div className="flex items-center gap-2 p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs font-semibold">
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            <span>{errorMsg}</span>
+          </div>
+        )}
+
+        <div className="flex items-center justify-between gap-2 pt-3 border-t border-slate-200 dark:border-slate-800 flex-wrap">
+          {isAlreadyDelivered ? (
+            <button
+              type="button"
+              disabled={saving}
+              onClick={handleRevertDelivered}
+              className="px-3 py-2 text-xs font-semibold text-amber-700 dark:text-amber-300 bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/40 dark:hover:bg-amber-900/50 border border-amber-200 dark:border-amber-800 rounded-xl disabled:opacity-50"
+            >
+              Revertir a No Entregado
+            </button>
+          ) : (
+            <span />
+          )}
+
+          <div className="flex items-center gap-2 ml-auto">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2 text-xs font-semibold text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              disabled={saving}
+              className="flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-md disabled:opacity-50"
+            >
+              <CheckCircle2 className="w-4 h-4" />
+              <span>{saving ? 'Guardando...' : isAlreadyDelivered ? 'Actualizar Entrega' : 'Confirmar Informe Entregado'}</span>
+            </button>
+          </div>
+        </div>
+      </form>
     </div>
   );
 };

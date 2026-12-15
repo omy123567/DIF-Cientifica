@@ -60,6 +60,13 @@ interface UnifiedPpiItem {
   key: string;
   expediente: Expediente;
   custom: ExpedienteCustomFields;
+  officers: Array<{
+    jerarquia: string;
+    apellidoNombre: string;
+    dni: string;
+    plaza: string;
+    observaciones: string;
+  }>;
   actuacionLabel: string;
   subLabel: string;
   jerarquia: string;
@@ -133,20 +140,38 @@ export const PpiModule: React.FC<PpiModuleProps> = ({
         return;
       }
       if (!custom.isPPI) return;
+      const officers =
+        Array.isArray(custom.personalPolicialInvolucrado) && custom.personalPolicialInvolucrado.length > 0
+          ? custom.personalPolicialInvolucrado.map((p) => ({
+              jerarquia: p.jerarquia || '',
+              apellidoNombre: p.apellidoNombre || 'Sin nombre registrado',
+              dni: p.dni || '',
+              plaza: p.plaza || 'S/P',
+              observaciones: p.observaciones || ''
+            }))
+          : [{
+              jerarquia: custom.ppiJerarquia || '',
+              apellidoNombre: custom.ppiApellidoNombre || 'Sin nombre registrado',
+              dni: custom.ppiDni || '',
+              plaza: custom.ppiPlaza || 'S/P',
+              observaciones: custom.ppiDetalles || ''
+            }];
+      const primaryOfficer = officers[0];
       items.push({
         key: `exp-${e.id}`,
         expediente: e,
         custom,
+        officers,
         actuacionLabel: custom.isFaltaOficio ? `S/O-${e.nroExpediente}` : `Expte. N° ${e.nroExpediente}/${e.anio}`,
         subLabel: `Oficio: ${custom.oficioOrigen || e.tipoOficio}${custom.letrasOficio ? ` (${custom.letrasOficio})` : ''}`,
-        jerarquia: custom.ppiJerarquia || '',
-        apellidoNombre: custom.ppiApellidoNombre || 'Sin nombre registrado',
-        dni: custom.ppiDni || '',
-        plazaValue: custom.ppiPlaza || 'S/P',
+        jerarquia: primaryOfficer.jerarquia,
+        apellidoNombre: primaryOfficer.apellidoNombre,
+        dni: primaryOfficer.dni,
+        plazaValue: primaryOfficer.plaza,
         juzgado: e.juzgado || 'S/D',
         requerimiento: e.tipoRequerimiento || 'Peritaje',
         caratulaOrResumen: e.caratula || e.observaciones || '',
-        detalles: custom.ppiDetalles || '',
+        detalles: primaryOfficer.observaciones,
         fecha: e.fechaIngreso || '',
         estado: e.estado,
         isFaltaOficio: Boolean(custom.isFaltaOficio),
@@ -165,7 +190,7 @@ export const PpiModule: React.FC<PpiModuleProps> = ({
 
   const filteredList = useMemo(() => {
     return ppiItems.filter((item) => {
-      if (filterJerarquia && item.jerarquia !== filterJerarquia) return false;
+      if (filterJerarquia && !item.officers.some((o) => o.jerarquia === filterJerarquia)) return false;
       if (filterJuzgado && item.juzgado !== filterJuzgado) return false;
       if (filterEstado && item.estado !== filterEstado) return false;
 
@@ -177,13 +202,9 @@ export const PpiModule: React.FC<PpiModuleProps> = ({
         const hay = [
           item.actuacionLabel,
           item.subLabel,
-          item.apellidoNombre,
-          item.plazaValue,
-          item.dni,
-          item.jerarquia,
+          ...item.officers.flatMap((o) => [o.apellidoNombre, o.plaza, o.dni, o.jerarquia, o.observaciones]),
           item.juzgado,
-          item.caratulaOrResumen,
-          item.detalles
+          item.caratulaOrResumen
         ]
           .filter(Boolean)
           .join(' ')
@@ -209,8 +230,10 @@ export const PpiModule: React.FC<PpiModuleProps> = ({
       if (item.isDelivered) elevados++;
       else enTramite++;
 
-      const officerKey = item.custom?.ppiPlaza || item.dni || item.apellidoNombre;
-      if (officerKey) uniqueOfficers.add(officerKey);
+      item.officers.forEach((o) => {
+        const officerKey = (o.plaza && o.plaza !== 'S/P' ? o.plaza : '') || o.dni || o.apellidoNombre;
+        if (officerKey) uniqueOfficers.add(officerKey);
+      });
     });
 
     return {
@@ -257,7 +280,9 @@ export const PpiModule: React.FC<PpiModuleProps> = ({
     );
 
     const tableData = filteredList.map((item) => {
-      const officer = `${item.jerarquia || 'S/D'} ${item.apellidoNombre || 'Sin Asignar'}\nPlaza: ${item.plazaValue}${item.dni ? ` | DNI: ${item.dni}` : ''}`;
+      const officer = item.officers
+        .map((o) => `${o.jerarquia || 'S/D'} ${o.apellidoNombre || 'Sin Asignar'} (Plaza: ${o.plaza}${o.dni ? ` | DNI: ${o.dni}` : ''})`)
+        .join('\n');
       const elevation = item.isDelivered ? `Elevado: ${item.fechaElevacion || 'Sí'}` : 'No entregado';
 
       return [
@@ -352,11 +377,11 @@ export const PpiModule: React.FC<PpiModuleProps> = ({
     const rows = filteredList.map((item) => [
       `"${item.actuacionLabel}"`,
       `"${item.subLabel}"`,
-      `"${item.jerarquia}"`,
-      `"${item.plazaValue}"`,
-      `"${item.apellidoNombre}"`,
-      `"${item.dni}"`,
-      `"${(item.detalles || item.caratulaOrResumen || '').replace(/"/g, '""')}"`,
+      `"${item.officers.map((o) => o.jerarquia).join(' / ')}"`,
+      `"${item.officers.map((o) => o.plaza).join(' / ')}"`,
+      `"${item.officers.map((o) => o.apellidoNombre).join(' / ')}"`,
+      `"${item.officers.map((o) => o.dni).filter(Boolean).join(' / ')}"`,
+      `"${(item.officers.map((o) => o.observaciones).filter(Boolean).join(' | ') || item.caratulaOrResumen || '').replace(/"/g, '""')}"`,
       `"${item.juzgado}"`,
       `"${item.requerimiento}"`,
       `"${item.estado}"`,
@@ -740,33 +765,45 @@ export const PpiModule: React.FC<PpiModuleProps> = ({
                 </div>
 
                 <div className="p-4 space-y-3.5 flex-1 text-xs">
-                  <div className="p-3 bg-sky-50/70 dark:bg-sky-950/30 rounded-xl border border-sky-200 dark:border-sky-900/60 space-y-1.5">
+                  <div className="p-3 bg-sky-50/70 dark:bg-sky-950/30 rounded-xl border border-sky-200 dark:border-sky-900/60 space-y-2">
                     <div className="flex items-center justify-between gap-2 flex-wrap">
                       <span className="text-[10px] font-bold uppercase tracking-wider text-sky-900 dark:text-sky-300 flex items-center gap-1">
                         <User className="w-3.5 h-3.5" />
-                        Efectivo Policial Involucrado
-                      </span>
-                      <span className="font-mono text-xs font-bold bg-white dark:bg-slate-800 px-2 py-0.5 rounded-md border border-sky-200 dark:border-sky-700 text-sky-800 dark:text-sky-300">
-                        Plaza: {item.plazaValue}
+                        {item.officers.length > 1
+                          ? `Personal Policial Involucrado (${item.officers.length})`
+                          : 'Efectivo Policial Involucrado'}
                       </span>
                     </div>
 
-                    <div className="flex items-baseline gap-2 flex-wrap">
-                      <span className="text-sm font-black text-slate-900 dark:text-white">
-                        {item.jerarquia} {item.apellidoNombre}
-                      </span>
-                      {item.dni && (
-                        <span className="text-[11px] font-mono text-slate-500">
-                          (DNI: {item.dni})
-                        </span>
-                      )}
+                    <div className="space-y-2">
+                      {item.officers.map((officer, oIdx) => (
+                        <div
+                          key={oIdx}
+                          className={oIdx > 0 ? 'pt-2 border-t border-sky-200/70 dark:border-sky-800/50 space-y-1' : 'space-y-1'}
+                        >
+                          <div className="flex items-center justify-between gap-2 flex-wrap">
+                            <div className="flex items-baseline gap-2 flex-wrap">
+                              <span className="text-sm font-black text-slate-900 dark:text-white">
+                                {officer.jerarquia} {officer.apellidoNombre}
+                              </span>
+                              {officer.dni && (
+                                <span className="text-[11px] font-mono text-slate-500">
+                                  (DNI: {officer.dni})
+                                </span>
+                              )}
+                            </div>
+                            <span className="font-mono text-xs font-bold bg-white dark:bg-slate-800 px-2 py-0.5 rounded-md border border-sky-200 dark:border-sky-700 text-sky-800 dark:text-sky-300">
+                              Plaza: {officer.plaza}
+                            </span>
+                          </div>
+                          {officer.observaciones && (
+                            <p className="text-[11px] text-sky-950 dark:text-sky-200 italic bg-white/60 dark:bg-slate-900/60 p-2 rounded-lg border border-sky-100 dark:border-sky-900/40 line-clamp-3">
+                              {officer.observaciones}
+                            </p>
+                          )}
+                        </div>
+                      ))}
                     </div>
-
-                    {item.detalles && (
-                      <p className="text-[11px] text-sky-950 dark:text-sky-200 italic bg-white/60 dark:bg-slate-900/60 p-2 rounded-lg border border-sky-100 dark:border-sky-900/40 line-clamp-3">
-                        {item.detalles}
-                      </p>
-                    )}
                   </div>
 
                   <div className="space-y-1.5">
@@ -892,20 +929,26 @@ export const PpiModule: React.FC<PpiModuleProps> = ({
 
                       {colCfg.isVisible('efectivo') && (
                         <td className="py-3 px-4">
-                          <div className="font-bold text-slate-900 dark:text-white">
-                            {item.jerarquia} {item.apellidoNombre}
+                          <div className="space-y-1">
+                            {item.officers.map((o, oIdx) => (
+                              <div key={oIdx}>
+                                <div className="font-bold text-slate-900 dark:text-white">
+                                  {o.jerarquia} {o.apellidoNombre}
+                                </div>
+                                {o.dni && (
+                                  <div className="text-[10px] text-slate-500 font-mono">
+                                    DNI: {o.dni}
+                                  </div>
+                                )}
+                              </div>
+                            ))}
                           </div>
-                          {item.dni && (
-                            <div className="text-[10px] text-slate-500 font-mono">
-                              DNI: {item.dni}
-                            </div>
-                          )}
                         </td>
                       )}
 
                       {colCfg.isVisible('plaza') && (
                         <td className="py-3 px-4 font-mono font-bold text-indigo-700 dark:text-indigo-400 whitespace-nowrap">
-                          {item.plazaValue}
+                          {item.officers.map((o) => o.plaza).join(' / ')}
                         </td>
                       )}
 
@@ -1015,37 +1058,55 @@ export const PpiModule: React.FC<PpiModuleProps> = ({
                 // ignore
               }
 
+              const detailOfficers =
+                Array.isArray(c.personalPolicialInvolucrado) && c.personalPolicialInvolucrado.length > 0
+                  ? c.personalPolicialInvolucrado
+                  : [{
+                      jerarquia: c.ppiJerarquia || '',
+                      plaza: c.ppiPlaza || '',
+                      apellidoNombre: c.ppiApellidoNombre || '',
+                      dni: c.ppiDni || '',
+                      observaciones: c.ppiDetalles || ''
+                    }];
+
               return (
                 <div className="space-y-4 text-xs">
-                  <div className="p-4 bg-sky-50 dark:bg-sky-950/40 rounded-xl border border-sky-200 dark:border-sky-800 space-y-2">
+                  <div className="p-4 bg-sky-50 dark:bg-sky-950/40 rounded-xl border border-sky-200 dark:border-sky-800 space-y-3">
                     <span className="text-[10px] font-bold uppercase text-sky-900 dark:text-sky-300">
-                      Datos del Personal Policial Involucrado
+                      Datos del Personal Policial Involucrado ({detailOfficers.length})
                     </span>
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 font-semibold">
-                      <div>
-                        <span className="text-slate-400 block text-[10px]">Jerarquía:</span>
-                        <span className="text-slate-800 dark:text-slate-200">{c.ppiJerarquia || '-'}</span>
-                      </div>
-                      <div>
-                        <span className="text-slate-400 block text-[10px]">Plaza / Legajo:</span>
-                        <span className="font-mono text-sky-700 dark:text-sky-400 font-bold">{c.ppiPlaza || '-'}</span>
-                      </div>
-                      <div>
-                        <span className="text-slate-400 block text-[10px]">Apellido y Nombre:</span>
-                        <span className="text-slate-800 dark:text-slate-200">{c.ppiApellidoNombre || '-'}</span>
-                      </div>
-                      <div>
-                        <span className="text-slate-400 block text-[10px]">DNI:</span>
-                        <span className="font-mono text-slate-800 dark:text-slate-200">{c.ppiDni || 'S/D'}</span>
-                      </div>
-                    </div>
+                    {detailOfficers.map((officer, oIdx) => (
+                      <div
+                        key={oIdx}
+                        className={oIdx > 0 ? 'pt-3 border-t border-sky-200 dark:border-sky-800 space-y-2' : 'space-y-2'}
+                      >
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 font-semibold">
+                          <div>
+                            <span className="text-slate-400 block text-[10px]">Jerarquía:</span>
+                            <span className="text-slate-800 dark:text-slate-200">{officer.jerarquia || '-'}</span>
+                          </div>
+                          <div>
+                            <span className="text-slate-400 block text-[10px]">Plaza / Legajo:</span>
+                            <span className="font-mono text-sky-700 dark:text-sky-400 font-bold">{officer.plaza || '-'}</span>
+                          </div>
+                          <div>
+                            <span className="text-slate-400 block text-[10px]">Apellido y Nombre:</span>
+                            <span className="text-slate-800 dark:text-slate-200">{officer.apellidoNombre || '-'}</span>
+                          </div>
+                          <div>
+                            <span className="text-slate-400 block text-[10px]">DNI:</span>
+                            <span className="font-mono text-slate-800 dark:text-slate-200">{officer.dni || 'S/D'}</span>
+                          </div>
+                        </div>
 
-                    {c.ppiDetalles && (
-                      <div className="mt-2 pt-2 border-t border-sky-200 dark:border-sky-800">
-                        <span className="text-slate-400 block text-[10px]">Observaciones del Efectivo / Sumario:</span>
-                        <p className="text-slate-800 dark:text-slate-200 italic mt-0.5">{c.ppiDetalles}</p>
+                        {officer.observaciones && (
+                          <div className="pt-1">
+                            <span className="text-slate-400 block text-[10px]">Observaciones del Efectivo / Sumario:</span>
+                            <p className="text-slate-800 dark:text-slate-200 italic mt-0.5">{officer.observaciones}</p>
+                          </div>
+                        )}
                       </div>
-                    )}
+                    ))}
                   </div>
 
                   <div className="grid grid-cols-2 gap-3 p-3 bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-slate-200 dark:border-slate-800">

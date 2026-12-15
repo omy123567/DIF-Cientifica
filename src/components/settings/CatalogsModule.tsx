@@ -11,7 +11,8 @@ import {
   Clock,
   AlertTriangle,
   CheckCircle2,
-  Save
+  Save,
+  Lock
 } from 'lucide-react';
 import { DynamicCatalog, InstitutionalConfig } from '../../types/sgp';
 import { sgpManager, db } from '../../db/dexieDb';
@@ -45,7 +46,10 @@ export const CatalogsModule: React.FC<CatalogsModuleProps> = ({
   onRefresh
 }) => {
   const perms = usePermissions();
-  const [activeTab, setActiveTab] = useState<'catalogos' | 'membrete'>('catalogos');
+  const canConfigurePlazos = perms.canConfigurePlazos;
+  const [activeTab, setActiveTab] = useState<'plazos' | 'catalogos' | 'membrete'>(() =>
+    perms.canConfigurePlazos ? 'plazos' : 'catalogos'
+  );
   const [activeCategory, setActiveCategory] = useState<string>('Juzgado');
   const [newValue, setNewValue] = useState('');
   const [searchItem, setSearchItem] = useState('');
@@ -111,7 +115,10 @@ export const CatalogsModule: React.FC<CatalogsModuleProps> = ({
 
   const handleSavePlazos = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (perms.readOnly || (!perms.canEdit && !perms.canCreate)) return;
+    if (!canConfigurePlazos) {
+      setPlazoErrorMsg('No posee permisos para especificar los plazos de informes.');
+      return;
+    }
     setPlazoErrorMsg(null);
     setPlazoSavedMsg(null);
 
@@ -142,56 +149,77 @@ export const CatalogsModule: React.FC<CatalogsModuleProps> = ({
     }
   };
 
-  const canModifyConfig = !perms.readOnly && (perms.canEdit || perms.canCreate);
-
   return (
     <div className="space-y-6">
       {/* Top Header & Tab Navigation */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200 dark:border-slate-800">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-2 border-b border-slate-200 dark:border-slate-800">
         <div>
           <h1 className="text-xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
             <Settings className="w-6 h-6 text-blue-600" />
-            <span>Configuración, Plazos & Catálogos Dinámicos</span>
+            <span>Configuración, Plazos &amp; Catálogos Dinámicos</span>
           </h1>
           <p className="text-xs text-slate-500">
             Parámetros de vencimiento de informes periciales, gestión de las {REQUIRED_CATEGORIES.length} categorías activas y membrete oficial D.I.F.
           </p>
         </div>
 
-        {/* Tab Buttons */}
-        <div className="flex flex-wrap items-center gap-2 p-1 bg-slate-200 dark:bg-slate-800 rounded-xl">
+        {/* Segmented Tab Buttons */}
+        <div className="flex flex-wrap items-center gap-1.5 p-1.5 bg-slate-200 dark:bg-slate-800/95 rounded-xl border border-slate-300/60 dark:border-slate-700/60">
+          <button
+            type="button"
+            onClick={() => setActiveTab('plazos')}
+            className={`flex items-center gap-2 px-4 py-2 text-xs font-bold rounded-lg transition-all ${
+              activeTab === 'plazos'
+                ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-xs'
+                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+            }`}
+            title={
+              canConfigurePlazos
+                ? 'Configurar días y alertas de vencimiento de informes'
+                : 'Solo lectura: requiere permiso «Configurar Plazos de Informes» para modificar'
+            }
+          >
+            <Clock className="w-4 h-4" />
+            <span>Plazos de Informes</span>
+            {!canConfigurePlazos && (
+              <Lock className="w-3.5 h-3.5 text-amber-500" />
+            )}
+          </button>
+
           <button
             type="button"
             onClick={() => setActiveTab('catalogos')}
             className={`flex items-center gap-2 px-4 py-2 text-xs font-bold rounded-lg transition-all ${
               activeTab === 'catalogos'
                 ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-xs'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
             }`}
           >
             <Tag className="w-4 h-4" />
-            <span>Plazos & Catálogos</span>
+            <span>Catálogos Dinámicos · {REQUIRED_CATEGORIES.length} Categorías</span>
           </button>
+
           <button
             type="button"
             onClick={() => setActiveTab('membrete')}
             className={`flex items-center gap-2 px-4 py-2 text-xs font-bold rounded-lg transition-all ${
               activeTab === 'membrete'
                 ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-xs'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
             }`}
           >
             <Shield className="w-4 h-4" />
             <span>Membrete Oficial</span>
           </button>
+
           {onNavigate && (
             <button
               type="button"
               onClick={() => onNavigate('respaldos')}
-              className="flex items-center gap-2 px-4 py-2 text-xs font-bold rounded-lg text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-white/50 dark:hover:bg-slate-700/50 transition-all"
+              className="flex items-center gap-2 px-4 py-2 text-xs font-bold rounded-lg text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-white/50 dark:hover:bg-slate-700/50 transition-all"
             >
               <Archive className="w-4 h-4 text-rose-500" />
-              <span>Depuración & Respaldos por Período</span>
+              <span>Depuración &amp; Respaldos por Período</span>
             </button>
           )}
         </div>
@@ -202,7 +230,7 @@ export const CatalogsModule: React.FC<CatalogsModuleProps> = ({
           institutionalConfig={institutionalConfig}
           onRefresh={onRefresh}
         />
-      ) : (
+      ) : activeTab === 'plazos' ? (
         <div className="max-w-5xl mx-auto space-y-6">
           {/* Plazos de Informes Periciales & Reglas de Vencimiento */}
           <form
@@ -235,6 +263,15 @@ export const CatalogsModule: React.FC<CatalogsModuleProps> = ({
               </div>
             </div>
 
+            {!canConfigurePlazos && (
+              <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/70 text-xs text-amber-800 dark:text-amber-300 flex items-center gap-2 font-semibold">
+                <Lock className="w-4 h-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                <span>
+                  Acceso restringido: solo los usuarios con permiso «Configurar Plazos de Informes» pueden modificar estos valores.
+                </span>
+              </div>
+            )}
+
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
               <div>
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
@@ -244,10 +281,10 @@ export const CatalogsModule: React.FC<CatalogsModuleProps> = ({
                   type="number"
                   min={1}
                   max={365}
-                  disabled={!canModifyConfig}
+                  disabled={!canConfigurePlazos}
                   value={diasParaInforme}
                   onChange={(e) => setDiasParaInforme(Math.max(1, Number(e.target.value) || 1))}
-                  className="w-full px-3.5 py-2.5 text-sm font-mono font-bold tabular-nums rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-60"
+                  className="w-full px-3.5 py-2.5 text-sm font-mono font-bold tabular-nums rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-60 disabled:cursor-not-allowed"
                 />
                 <span className="text-[10px] text-slate-400 mt-1 block">
                   Plazo general aplicado automáticamente a todos los expedientes activos del sistema.
@@ -262,10 +299,10 @@ export const CatalogsModule: React.FC<CatalogsModuleProps> = ({
                   type="number"
                   min={0}
                   max={60}
-                  disabled={!canModifyConfig}
+                  disabled={!canConfigurePlazos}
                   value={diasAlertaProximo}
                   onChange={(e) => setDiasAlertaProximo(Math.max(0, Number(e.target.value) || 0))}
-                  className="w-full px-3.5 py-2.5 text-sm font-mono font-bold tabular-nums rounded-xl border border-orange-300 dark:border-orange-700 bg-orange-50/40 dark:bg-orange-950/20 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-orange-500 disabled:opacity-60"
+                  className="w-full px-3.5 py-2.5 text-sm font-mono font-bold tabular-nums rounded-xl border border-orange-300 dark:border-orange-700 bg-orange-50/40 dark:bg-orange-950/20 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-orange-500 disabled:opacity-60 disabled:cursor-not-allowed"
                 />
                 <span className="text-[10px] text-slate-400 mt-1 block">
                   Expedientes con 0 a {diasAlertaProximo} días restantes se marcan en naranja; superado el plazo, en rojo.
@@ -273,7 +310,7 @@ export const CatalogsModule: React.FC<CatalogsModuleProps> = ({
               </div>
 
               <div className="flex flex-col justify-end">
-                {canModifyConfig && (
+                {canConfigurePlazos && (
                   <button
                     type="submit"
                     disabled={isSavingPlazo}
@@ -299,7 +336,9 @@ export const CatalogsModule: React.FC<CatalogsModuleProps> = ({
               </div>
             )}
           </form>
-
+        </div>
+      ) : (
+        <div className="max-w-5xl mx-auto space-y-6">
           {/* Dynamic Catalogs Editor */}
           <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs space-y-6">
             <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">

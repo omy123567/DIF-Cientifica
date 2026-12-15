@@ -48,7 +48,8 @@ import {
   DesignarInformePersonalModal,
   AgregarElementosModal,
   ElevarInformeModal,
-  ElementoResultadosModal
+  ElementoResultadosModal,
+  InformeEntregadoModal
 } from './ExpedienteAccionesModals';
 import { ExpedienteReciboPdfModal } from './ExpedienteReciboPdfModal';
 import { PdfPreviewModal } from '../common/PdfPreviewModal';
@@ -162,6 +163,7 @@ export const ExpedientesModule: React.FC<ExpedientesModuleProps> = ({
   const [elementosExp, setElementosExp] = useState<Expediente | null>(null);
   const [elementoResultadosExp, setElementoResultadosExp] = useState<Expediente | null>(null);
   const [elevarExp, setElevarExp] = useState<Expediente | null>(null);
+  const [informeEntregadoExp, setInformeEntregadoExp] = useState<Expediente | null>(null);
 
   // Right-click Context Menu State
   const [contextMenu, setContextMenu] = useState<{
@@ -281,14 +283,24 @@ export const ExpedientesModule: React.FC<ExpedientesModuleProps> = ({
 
     // Rule 4: Personal Policial Involucrado (PPI) must have Jerarquía, Plaza, and Apellido y Nombre
     if (custom.isPPI) {
-      if (!String(custom.ppiJerarquia ?? '').trim()) {
-        return { isIncomplete: true, reason: 'PPI: Falta Jerarquía del efectivo' };
-      }
-      if (!String(custom.ppiPlaza ?? '').trim()) {
-        return { isIncomplete: true, reason: 'PPI: Falta Plaza policial del efectivo' };
-      }
-      if (!String(custom.ppiApellidoNombre ?? '').trim()) {
-        return { isIncomplete: true, reason: 'PPI: Falta Apellido y Nombre del efectivo' };
+      const officers =
+        Array.isArray(custom.personalPolicialInvolucrado) && custom.personalPolicialInvolucrado.length > 0
+          ? custom.personalPolicialInvolucrado
+          : [{
+              jerarquia: custom.ppiJerarquia,
+              plaza: custom.ppiPlaza,
+              apellidoNombre: custom.ppiApellidoNombre
+            }];
+      for (const officer of officers) {
+        if (!String(officer.jerarquia ?? '').trim()) {
+          return { isIncomplete: true, reason: 'PPI: Falta Jerarquía del efectivo' };
+        }
+        if (!String(officer.plaza ?? '').trim()) {
+          return { isIncomplete: true, reason: 'PPI: Falta Plaza policial del efectivo' };
+        }
+        if (!String(officer.apellidoNombre ?? '').trim()) {
+          return { isIncomplete: true, reason: 'PPI: Falta Apellido y Nombre del efectivo' };
+        }
       }
     }
 
@@ -452,12 +464,28 @@ export const ExpedientesModule: React.FC<ExpedientesModuleProps> = ({
         const oficioMatch = String(custom.oficioOrigen ?? e.tipoOficio ?? '').toLowerCase().includes(query);
         const obsMatch = String(e.observaciones ?? '').toLowerCase().includes(query);
         const informeMatch = String(custom.informeTecnicoNro ?? '').toLowerCase().includes(query);
+        const ppiOfficers: Array<{
+          apellidoNombre?: string;
+          plaza?: string;
+          jerarquia?: string;
+          dni?: string;
+        }> = Array.isArray(custom.personalPolicialInvolucrado) && custom.personalPolicialInvolucrado.length > 0
+          ? custom.personalPolicialInvolucrado
+          : [{
+              apellidoNombre: custom.ppiApellidoNombre,
+              plaza: custom.ppiPlaza,
+              jerarquia: custom.ppiJerarquia,
+              dni: custom.ppiDni
+            }];
         const ppiMatch =
           Boolean(custom.isPPI) &&
-          (String(custom.ppiApellidoNombre ?? '').toLowerCase().includes(query) ||
-           String(custom.ppiPlaza ?? '').toLowerCase().includes(query) ||
-           String(custom.ppiJerarquia ?? '').toLowerCase().includes(query) ||
-           String(custom.ppiDni ?? '').includes(query));
+          ppiOfficers.some(
+            (o) =>
+              String(o.apellidoNombre ?? '').toLowerCase().includes(query) ||
+              String(o.plaza ?? '').toLowerCase().includes(query) ||
+              String(o.jerarquia ?? '').toLowerCase().includes(query) ||
+              String(o.dni ?? '').includes(query)
+          );
 
         return nroMatch || caratulaMatch || oficioMatch || obsMatch || informeMatch || ppiMatch;
       }
@@ -1168,15 +1196,38 @@ export const ExpedientesModule: React.FC<ExpedientesModuleProps> = ({
                             </span>
 
                             <div className="flex items-center gap-1 mt-1 flex-wrap">
-                              {custom.isPPI && (
-                                <span
-                                  className="inline-flex items-center gap-1 text-[10px] font-bold text-sky-800 dark:text-sky-300 bg-sky-100 dark:bg-sky-950/70 px-1.5 py-0.5 rounded border border-sky-300 dark:border-sky-700"
-                                  title={`Personal Policial Involucrado: ${custom.ppiJerarquia || ''} ${custom.ppiApellidoNombre || ''} (Plaza: ${custom.ppiPlaza || 'S/P'})`}
-                                >
-                                  <ShieldAlert className="w-3 h-3 text-sky-600" />
-                                  <span>PPI: {custom.ppiJerarquia ? `${custom.ppiJerarquia} ` : ''}{custom.ppiApellidoNombre || 'Sin asignar'} {custom.ppiPlaza ? `(${custom.ppiPlaza})` : ''}</span>
-                                </span>
-                              )}
+                              {custom.isPPI && (() => {
+                                const ppiList: Array<{
+                                  jerarquia?: string;
+                                  apellidoNombre?: string;
+                                  plaza?: string;
+                                }> =
+                                  Array.isArray(custom.personalPolicialInvolucrado) && custom.personalPolicialInvolucrado.length > 0
+                                    ? custom.personalPolicialInvolucrado
+                                    : [{
+                                        jerarquia: custom.ppiJerarquia || '',
+                                        apellidoNombre: custom.ppiApellidoNombre || 'Sin asignar',
+                                        plaza: custom.ppiPlaza || ''
+                                      }];
+                                const primary = ppiList[0];
+                                const extraCount = ppiList.length - 1;
+                                const tooltipText = ppiList
+                                  .map((p) => `${p.jerarquia || ''} ${p.apellidoNombre || 'Sin asignar'} (Plaza: ${p.plaza || 'S/P'})`.trim())
+                                  .join(' | ');
+                                return (
+                                  <span
+                                    className="inline-flex items-center gap-1 text-[10px] font-bold text-sky-800 dark:text-sky-300 bg-sky-100 dark:bg-sky-950/70 px-1.5 py-0.5 rounded border border-sky-300 dark:border-sky-700"
+                                    title={`Personal Policial Involucrado: ${tooltipText}`}
+                                  >
+                                    <ShieldAlert className="w-3 h-3 text-sky-600 shrink-0" />
+                                    <span>
+                                      PPI: {primary.jerarquia ? `${primary.jerarquia} ` : ''}{primary.apellidoNombre || 'Sin asignar'}
+                                      {primary.plaza ? ` (${primary.plaza})` : ''}
+                                      {extraCount > 0 ? ` +${extraCount} más` : ''}
+                                    </span>
+                                  </span>
+                                );
+                              })()}
 
                               {incompleteStatus.isIncomplete && (
                                 <span
@@ -1200,11 +1251,18 @@ export const ExpedientesModule: React.FC<ExpedientesModuleProps> = ({
                               <span className="text-[11px] text-slate-400 font-mono whitespace-nowrap">
                                 Ingreso: {exp.fechaIngreso}
                               </span>
-                              {custom.fechaRecepcionElementos && (
+                              {custom.fechaRecepcionElementos ? (
                                 <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 font-mono font-bold border border-amber-200 dark:border-amber-800 whitespace-nowrap">
                                   Recep. Elem.: {custom.fechaRecepcionElementos}
                                 </span>
-                              )}
+                              ) : custom.fechaRetiroElementos ? (
+                                <span
+                                  className="text-[10px] px-1.5 py-0.5 rounded bg-orange-50 dark:bg-orange-950/60 text-orange-700 dark:text-orange-300 font-mono font-bold border border-orange-200 dark:border-orange-800 whitespace-nowrap"
+                                  title={custom.retiroLugar ? `Retirar en: ${custom.retiroLugar}` : 'Elementos a retirar'}
+                                >
+                                  Retiro Elem.: {custom.fechaRetiroElementos}
+                                </span>
+                              ) : null}
                               {custom.fechaPericia && (
                                 <span className="text-[10px] px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 font-mono font-bold border border-blue-200 dark:border-blue-800 whitespace-nowrap">
                                   Pericia: {custom.fechaPericia}
@@ -1266,9 +1324,23 @@ export const ExpedientesModule: React.FC<ExpedientesModuleProps> = ({
                                 <span>{linkedElementos.length} elem. peritado(s)</span>
                               </button>
                             )}
-                            <span className="inline-flex items-center w-fit px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] font-semibold">
-                              {exp.estado || 'Iniciado'}
-                            </span>
+                            {(custom.condicionElevacion === 'Entregado' || exp.estado === 'Elevado') ? (
+                              <span
+                                className="inline-flex items-center gap-1 w-fit px-2 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 text-[10px] font-bold"
+                                title={
+                                  exp.fechaElevacion || custom.personalRecibeAjeno
+                                    ? `Entregado${exp.fechaElevacion ? ` el ${exp.fechaElevacion}` : ''}${custom.personalRecibeAjeno ? ` • Recibe: ${custom.personalRecibeAjeno}` : ''}`
+                                    : 'Informe Entregado'
+                                }
+                              >
+                                <CheckCircle2 className="w-3 h-3 shrink-0" />
+                                <span>Informe Entregado{exp.fechaElevacion ? ` (${exp.fechaElevacion})` : ''}</span>
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center w-fit px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] font-semibold">
+                                {exp.estado || 'Iniciado'}
+                              </span>
+                            )}
                           </div>
                         </td>
                       )}
@@ -1360,25 +1432,34 @@ export const ExpedientesModule: React.FC<ExpedientesModuleProps> = ({
                       {/* Acciones visibles (Recepción Elem. / N° Inf. Téc. / Acciones / Editar / Eliminar) */}
                       <td className="py-3 px-4 text-right whitespace-nowrap">
                         <div className="flex items-center justify-end gap-1.5 shrink-0">
-                          {perms.canEdit && (
-                            <button
-                              type="button"
-                              onClick={() => setFechaRecepcionExp(exp)}
-                              className={`inline-flex items-center gap-1 px-2 py-1.5 text-[11px] font-bold whitespace-nowrap shrink-0 rounded-lg border transition-colors ${
-                                custom.fechaRecepcionElementos
-                                  ? 'text-amber-800 dark:text-amber-300 bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/60 dark:hover:bg-amber-900/60 border-amber-200 dark:border-amber-800'
-                                  : 'text-amber-700 dark:text-amber-300 bg-amber-50/70 hover:bg-amber-100 dark:bg-amber-950/40 dark:hover:bg-amber-900/60 border-amber-200 dark:border-amber-800'
-                              }`}
-                              title={
-                                custom.fechaRecepcionElementos
-                                  ? `Recepción Elementos a Peritar: ${custom.fechaRecepcionElementos}`
-                                  : 'Registrar Recepción Elementos a Peritar'
-                              }
-                            >
-                              <PackageCheck className="w-3.5 h-3.5 shrink-0" />
-                              <span>Recep. Elem.</span>
-                            </button>
-                          )}
+                          {perms.canEdit && (() => {
+                            const isRetiro =
+                              custom.modalidadRecepcionElementos === 'A_RETIRAR' ||
+                              (!custom.fechaRecepcionElementos && Boolean(custom.fechaRetiroElementos));
+                            return (
+                              <button
+                                type="button"
+                                onClick={() => setFechaRecepcionExp(exp)}
+                                className={`inline-flex items-center gap-1 px-2 py-1.5 text-[11px] font-bold whitespace-nowrap shrink-0 rounded-lg border transition-colors ${
+                                  isRetiro
+                                    ? 'text-orange-800 dark:text-orange-300 bg-orange-50 hover:bg-orange-100 dark:bg-orange-950/60 dark:hover:bg-orange-900/60 border-orange-200 dark:border-orange-800'
+                                    : custom.fechaRecepcionElementos
+                                    ? 'text-amber-800 dark:text-amber-300 bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/60 dark:hover:bg-amber-900/60 border-amber-200 dark:border-amber-800'
+                                    : 'text-amber-700 dark:text-amber-300 bg-amber-50/70 hover:bg-amber-100 dark:bg-amber-950/40 dark:hover:bg-amber-900/60 border-amber-200 dark:border-amber-800'
+                                }`}
+                                title={
+                                  isRetiro
+                                    ? `Elementos a Retirar — Fecha: ${custom.fechaRetiroElementos || 'Pendiente'}${custom.retiroLugar ? ` (${custom.retiroLugar})` : ''}`
+                                    : custom.fechaRecepcionElementos
+                                    ? `Recepción Elementos a Peritar: ${custom.fechaRecepcionElementos}`
+                                    : 'Registrar Recepción o Retiro de Elementos a Peritar'
+                                }
+                              >
+                                <PackageCheck className="w-3.5 h-3.5 shrink-0" />
+                                <span>{isRetiro ? 'Retiro Elem.' : 'Recep. Elem.'}</span>
+                              </button>
+                            );
+                          })()}
 
                           {perms.canEdit && (
                             <button
@@ -1761,6 +1842,13 @@ export const ExpedientesModule: React.FC<ExpedientesModuleProps> = ({
         onSuccess={onRefresh}
       />
 
+      {/* 4B. Modal Especificar como Informe Entregado */}
+      <InformeEntregadoModal
+        expediente={informeEntregadoExp}
+        onClose={() => setInformeEntregadoExp(null)}
+        onSuccess={onRefresh}
+      />
+
       {/* 5. Modal Configurador PDF — Recibo de Entrega para Pericia */}
       <ExpedienteReciboPdfModal
         expediente={reciboPdfTarget}
@@ -1788,7 +1876,8 @@ export const ExpedientesModule: React.FC<ExpedientesModuleProps> = ({
           ? elementosPeritados.filter((el) => el.expedienteId === exp.id)
           : [];
         const hasFechaRecepcion = Boolean(
-          ctxCustom.fechaRecepcionElementos && String(ctxCustom.fechaRecepcionElementos).trim()
+          (ctxCustom.fechaRecepcionElementos && String(ctxCustom.fechaRecepcionElementos).trim()) ||
+          (ctxCustom.fechaRetiroElementos && String(ctxCustom.fechaRetiroElementos).trim())
         );
 
         return (
@@ -1839,11 +1928,15 @@ export const ExpedientesModule: React.FC<ExpedientesModuleProps> = ({
                 >
                   <span className="flex items-center gap-2.5">
                     <PackageCheck className="w-4 h-4 text-amber-600 shrink-0" />
-                    <span className="font-medium">Recepción Elementos a Peritar</span>
+                    <span className="font-medium">Recepción / Retiro de Elementos</span>
                   </span>
-                  {hasFechaRecepcion ? (
+                  {ctxCustom.fechaRecepcionElementos ? (
                     <span className="text-[10px] font-mono text-amber-600 dark:text-amber-400 font-bold">
                       {ctxCustom.fechaRecepcionElementos}
+                    </span>
+                  ) : ctxCustom.fechaRetiroElementos ? (
+                    <span className="text-[10px] font-mono text-orange-600 dark:text-orange-400 font-bold">
+                      Retiro: {ctxCustom.fechaRetiroElementos}
                     </span>
                   ) : (
                     <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-950 text-amber-700 dark:text-amber-300 font-bold">
@@ -1912,7 +2005,7 @@ export const ExpedientesModule: React.FC<ExpedientesModuleProps> = ({
                   title={
                     hasFechaRecepcion
                       ? 'Cargar o consultar elementos del expediente'
-                      : 'Cargue primero la Fecha de Recepción de Elementos para habilitar'
+                      : 'Registre primero la Recepción o Fecha de Retiro de Elementos para habilitar'
                   }
                 >
                   <span className="flex items-center gap-2.5 min-w-0">
@@ -1952,7 +2045,7 @@ export const ExpedientesModule: React.FC<ExpedientesModuleProps> = ({
                   title={
                     hasFechaRecepcion
                       ? 'Registrar resultados de la pericia y observaciones por cada elemento'
-                      : 'Cargue primero la Fecha de Recepción de Elementos para habilitar'
+                      : 'Registre primero la Recepción o Fecha de Retiro de Elementos para habilitar'
                   }
                 >
                   <span className="flex items-center gap-2.5 min-w-0">
@@ -1970,6 +2063,36 @@ export const ExpedientesModule: React.FC<ExpedientesModuleProps> = ({
                   )}
                 </button>
               )}
+
+              {perms.canEdit && (() => {
+                const isEntregado = ctxCustom.condicionElevacion === 'Entregado' || exp.estado === 'Elevado';
+                return (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setContextMenu(null);
+                      setInformeEntregadoExp(exp);
+                    }}
+                    className="w-full px-3 py-2 flex items-center justify-between gap-2 text-left text-slate-700 dark:text-slate-200 hover:bg-emerald-50 dark:hover:bg-slate-800 transition-colors"
+                  >
+                    <span className="flex items-center gap-2.5 min-w-0">
+                      <CheckCircle2 className={`w-4 h-4 shrink-0 ${isEntregado ? 'text-emerald-600' : 'text-emerald-500'}`} />
+                      <span className="font-medium truncate">
+                        {isEntregado ? 'Informe Entregado' : 'Marcar Informe Entregado'}
+                      </span>
+                    </span>
+                    {isEntregado ? (
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 font-bold shrink-0">
+                        ✓ Entregado
+                      </span>
+                    ) : (
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 font-semibold shrink-0">
+                        Pendiente
+                      </span>
+                    )}
+                  </button>
+                );
+              })()}
 
               {perms.canEdit && (
                 <button
