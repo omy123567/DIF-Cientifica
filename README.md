@@ -1,47 +1,65 @@
-# S.I.S.D.I.C. — Sistema Integral de Seguridad y Delitos Informáticos
+# S.I.S.D.I.F. — Sistema Integral de la División Informática Forense
 
-Plataforma web integral de gestión operativa, administrativa e investigativa diseñada para dependencias policiales (**Dirección General Policía Científica • División Investigación Cibercrimen**), con soporte multi-delegación, persistencia centralizada en SQLite y funcionamiento optimizado como Progressive Web App (PWA).
+Plataforma web integral de gestión operativa, pericial y administrativa diseñada para la **Dirección General Policía Científica • División Informática Forense (D.I.F.) — Policía de Formosa**, con persistencia centralizada en SQLite, soporte offline mediante IndexedDB (Dexie) y funcionamiento como Progressive Web App (PWA).
 
 ---
 
 ## Características y Módulos Principales
 
-- **Tablero Operativo (Dashboard):** Indicadores generales en tiempo real, vencimientos, alertas operativas y accesos rápidos por delegación.
-- **Expedientes y Evidencias:**
-  - Registro y seguimiento de requerimientos (*Escalamiento de Datos*, *Descarga de Filmaciones*, *Resguardo de Evidencia*, *Resguardo de Evidencia C/ Escalamiento* y tipos personalizados).
-  - Autonumeración independiente y configurable de Informes Técnicos según tipo de requerimiento.
-  - Vinculación automática de datos de personas investigadas (Apellido, Nombre y DNI) cuando corresponde resguardo de evidencia, agrupación y combinación de expedientes, y exportación a PDF con membrete oficial.
-- **Denuncias y Expedientes (Sumarios de Prevención):**
-  - Selección múltiple de delitos (predeterminados *Estafa* y *Defraudación*, con catálogo extensible), carátula editable, denunciante/denunciados, carga de contenido de denuncia y reportes estadísticos con gráficos discriminados por delito y juzgado.
-- **Numerario y Folios:** Administración de series (*Oficios*, *Memorándums*, *Circulares*, *Dictámenes*) con control de folios y exportación.
-- **Casos Falta de Oficio (PPI):** Seguimiento de intervenciones preliminares, recepción de oficios y conversión a expediente formal.
-- **Personas Investigadas:** Padrón centralizado de personas vinculadas a causas y evidencias.
-- **Personal y Licencias:** Legajos, jerarquías, equipamiento asignado, disponibilidad operativa y control de licencias por períodos.
-- **Parque Automotor y Reparaciones:** Control de móviles policiales, kilometraje, vencimientos (RTO/Seguro) e historial de taller.
-- **Recargos y Charlas Preventivas:** Registro de servicios adicionales, recordatorios automáticos y actividades preventivas institucionales.
-- **Configuración, Catálogos y Respaldos:**
-  - Membrete institucional configurable por delegación (escudos, líneas y siglas para PDF).
-  - Catálogos dinámicos y campos personalizados compartidos.
-  - Respaldos JSON completos o por período, restauración selectiva y depuración/vaciado protegido por contraseña.
-- **Usuarios, Roles y Auditoría:**
-  - Control de acceso granular por módulos, acciones (carga, edición, borrado, exportación, reinicio de series, gestión de claves y 2FA) y delegaciones habilitadas.
-  - Registro completo de auditoría y trazabilidad de accesos y operaciones críticas.
+- **Dashboard Ejecutivo:** Indicadores operativos en tiempo real, estadísticas anuales, estado de vencimientos por semáforo, causas activas y accesos rápidos.
+- **Expedientes & Evidencias:**
+  - Numeración correlativa automática (`N° +1` por año) al registrar expedientes formales.
+  - Campo **Tipo de Requerimiento** con *Pericia Informática* predeterminado y catálogo extensible en el acto (*Escalamiento de Datos*, *Descarga de Filmaciones*, *Resguardo de Evidencia*, entre otros).
+  - Registro de **Personal a Cargo de la Instrucción** desde la nómina cargada, datos del expediente y del oficio (incluyendo *Dependencia* activable por casilla) y soporte para **múltiples efectivos** en *Personal Policial Involucrado (PPI)*.
+  - Adjuntos multi-formato (`PDF`, `DOC`, `DOCX`, `OTC`, `HTML`, imágenes) para Oficio y Recibo de Elevación con visor integrado.
+  - Menú contextual (clic derecho sobre la fila) y botón **Acciones** manteniendo visibles **Editar** y **Eliminar**:
+    - *Recepción / Retiro de Elementos* (permite indicar si los elementos ya fueron recibidos o si deben retirarse en una fecha y lugar programado).
+    - *Fecha de Pericia* y *Designar N° de Informe Técnico* (series independientes por tipo de requerimiento).
+    - *Agregar / Ver Elementos* (habilitado tras registrar recepción o retiro) y carga de *Elemento — Resultados* con selección de **Operador**.
+    - *Marcar Informe Entregado* y *Elevar Informe y Recibo*.
+    - *Recibo de Entrega / PDF Caso* con selección dinámica de campos visibles, vista preliminar y bloque de firma institucional (*Apellido y Nombre*, *Jerarquía* y *Cargo*).
+    - *Duplicar* y *Combinar* expedientes, exportación a *Libro PDF* y *JSON*, y selector de columnas visibles en tablas (*Principales* o personalizadas).
+- **Causas sin Oficio:**
+  - Módulo operativo dedicado para actuaciones preliminares iniciadas sin oficio judicial, con todas las acciones periciales del registro normal.
+  - Al crear una causa **Sin Oficio** solicita únicamente los 5 campos preliminares (*Personal a Cargo de la Instrucción*, *Tipo de Requerimiento*, *Dependencia*, *Fecha de Realización* y *Resumen*), sin asignar aún N° de expediente.
+  - Al ejecutar **Registrar Oficio**, muestra los datos preliminares ya cargados, genera automáticamente el **N° de Expediente** correlativo, marca los campos faltantes a completar (*Fecha de Expediente*, *Oficio de Origen*, *Tipo de Oficio*, *Año del Oficio*, *Juzgado Interviniente*, *Archivo del Oficio*) y traslada automáticamente la causa al módulo **Expedientes & Evidencias**.
+- **Elementos Peritados:**
+  - Registro por dispositivo con formulario adaptativo según categoría (*USB/Pendrive*, *Celular/Smartphone*, *Netbook/Notebook/PC*, etc.), separando **Color** y **Estado Físico**, carga de **Operador**, resultados periciales, observaciones técnicas/hash y vista por columnas configurables.
+- **Calendario:**
+  - Múltiples vistas (*Mes*, *Semana*, *Agenda / Lista*) con diferenciación visual entre **Fechas de Pericia** (con N° de Informe Técnico y caso vinculado) y **Fechas de Retiro de Elementos** (con lugar y detalle).
+- **Causas PPI (Policial):**
+  - Seguimiento específico de causas con múltiples efectivos policiales involucrados, jerarquías, plazas y actuaciones.
+- **Tareas Realizadas:**
+  - Consolidado cronológico de actividad operativa entre expedientes, elementos peritados y folios de numerario.
+- **Numerario & Folios:**
+  - Control de numeración correlativa por series (*Oficios*, *Memorándums*, *Circulares*, *Dictámenes*, etc.) con exportación.
+- **Personal & Legajos:**
+  - Administración de efectivos, jerarquías, legajos y disponibilidad operativa para su asignación en causas y pericias.
+- **Membrete Oficial:**
+  - Configuración institucional de escudos, encabezados y firma oficial (*Apellido y Nombre*, *Jerarquía*, *Cargo*) aplicada a los reportes y recibos PDF.
+- **Configuración & Catálogos:**
+  - Secciones separadas para **Plazos de Confección de Informes y Semáforo de Vencimientos** (con permiso dedicado por rol/usuario para modificar plazos globales) y **Catálogos Dinámicos** (8 categorías activas).
+- **Respaldos & Depuración por Período:**
+  - Exportación de respaldos JSON/ZIP, restauración selectiva y depuración controlada por rango temporal.
+- **Gestión de Usuarios, Roles, Módulos y Auditoría:**
+  - Generación automática de nombre de usuario a partir de *Apellido y Nombre* y contraseña segura generada automáticamente al crear cuentas.
+  - Roles personalizables con permisos granulares por módulo y acción (incluyendo habilitación para configurar plazos), administrador visual de módulos/submódulos y módulo de **Auditoría y Trazabilidad** exclusivo para `superusuario`.
 
 ---
 
 ## Seguridad y Autenticación
 
-- **Usuario y contraseña obligatorios para todos los roles:** Todas las cuentas autentican con usuario y contraseña validada en el servidor (mínimo 8 caracteres con letras y números, almacenada con hash `scrypt` y sal aleatoria).
-- **Verificación en dos pasos (2FA):** Soporte opcional de Google Authenticator (TOTP) con códigos de respaldo de un solo uso y registro de dispositivos de confianza con expiración por inactividad (7 días).
-- **Protección de sesiones y rutas:** Sesiones verificadas en el servidor (`HttpOnly`, `SameSite` compatible y token de sesión), bloqueo temporal tras múltiples intentos fallidos, limitadores de tasa (`express-rate-limit`), cabeceras de seguridad (`helmet`) y consultas SQL parametrizadas.
-- **Cierre automático por inactividad:** Aviso previo y cierre de sesión automático ante falta de actividad en pantalla.
+- **Autenticación verificada en servidor:** Credenciales validadas en backend mediante hash `scrypt` con sal aleatoria por usuario.
+- **Verificación en dos pasos (2FA):** Soporte opcional de Google Authenticator (TOTP), códigos de respaldo de un solo uso y dispositivos de confianza.
+- **Protección de sesiones y API:** Cookies/tokens de sesión verificados en servidor, bloqueo temporal ante intentos fallidos, limitadores de tasa (`express-rate-limit`), cabeceras de seguridad (`helmet`) y consultas SQL parametrizadas.
+- **Cierre automático por inactividad:** Aviso previo en pantalla y cierre automático de sesión ante inactividad prolongada.
 
 ---
 
 ## Stack Tecnológico
 
-- **Frontend:** React 19, TypeScript, Tailwind CSS v4, Lucide React, Motion, jsPDF + jsPDF-AutoTable, Dexie (IndexedDB para caché offline/PWA) y Vite 8.
-- **Backend:** Node.js + Express (`tsx`), SQLite mediante `better-sqlite3` (modo WAL), `helmet`, `compression`, `cookie-parser`, `express-rate-limit`, `qrcode`.
+- **Frontend:** React 19, TypeScript, Tailwind CSS v4, Lucide React, Motion, jsPDF + jsPDF-AutoTable, PDF.js (`pdfjs-dist`), Dexie (IndexedDB), JSZip, FileSaver y Vite 8.
+- **Backend:** Node.js + Express (`tsx`), SQLite mediante `better-sqlite3` (modo WAL), `helmet`, `compression`, `cookie-parser`, `cors`, `express-rate-limit` y `qrcode`.
 
 ---
 
@@ -49,19 +67,20 @@ Plataforma web integral de gestión operativa, administrativa e investigativa di
 
 ```text
 .
-├── server.ts               # Servidor Express, API REST, autenticación, 2FA y SQLite
+├── server.ts               # Servidor Express, API REST, autenticación, 2FA, migraciones y SQLite
 ├── index.html              # Punto de entrada HTML y metadatos PWA
 ├── metadata.json           # Metadatos generales de la aplicación
 ├── package.json            # Scripts y dependencias
 ├── .env.example            # Plantilla de variables de entorno
-├── public/                 # Recursos estáticos, escudos e íconos PWA
+├── public/                 # Recursos estáticos, escudos institucionales e íconos PWA
 ├── data/                   # Base de datos SQLite generada en ejecución (sispol.sqlite)
 └── src/
-    ├── App.tsx             # Shell principal, navegación, aislamiento por delegación y sesión
-    ├── db/                 # Cliente Dexie, sincronización API y datos iniciales
-    ├── types/              # Definiciones de tipos TypeScript (SGP/SISDIC)
-    ├── utils/              # Generadores PDF, utilidades de fechas, reportes y permisos
-    └── components/         # Módulos funcionales (auth, denuncias, expedientes, personal, etc.)
+    ├── App.tsx             # Shell principal, navegación, permisos y estado global
+    ├── context/            # Contexto de permisos granulares
+    ├── db/                 # Cliente Dexie, sincronización server-first y datos iniciales
+    ├── types/              # Definiciones de tipos TypeScript (S.I.S.D.I.F.)
+    ├── utils/              # Generadores PDF, cálculo de plazos, perfiles de elementos y respaldos
+    └── components/         # Módulos funcionales (expedientes, elementos, calendario, ppi, etc.)
 ```
 
 ---
@@ -82,12 +101,12 @@ Plataforma web integral de gestión operativa, administrativa e investigativa di
    npm install
    ```
 
-2. (Opcional) Configurar variables de entorno creando un archivo `.env` en la raíz:
+2. (Opcional) Configurar variables de entorno en un archivo `.env` en la raíz:
 
    ```env
    PORT=3000
    NODE_ENV=development
-   # Clave secreta opcional de al menos 32 caracteres para firmar tokens/cookies de sesión
+   # Clave secreta opcional (mín. 32 caracteres) para firmar tokens/cookies de sesión
    # SESSION_SECRET=tu_clave_secreta_larga_y_aleatoria
    # Orígenes CORS adicionales separados por coma si aplica
    # ALLOWED_ORIGINS=https://tu-dominio.gob.ar
@@ -141,7 +160,7 @@ Plataforma web integral de gestión operativa, administrativa e investigativa di
 
    ```bash
    sudo npm install -g pm2
-   NODE_ENV=production PORT=3000 pm2 start "npm start" --name sisdic
+   NODE_ENV=production PORT=3000 pm2 start "npm start" --name sisdif
    pm2 save
    pm2 startup
    ```
@@ -170,5 +189,5 @@ Plataforma web integral de gestión operativa, administrativa e investigativa di
 
 ## Notas Operativas
 
-- **Primer acceso:** Al iniciar por primera vez con la base de datos vacía, el servidor crea automáticamente las delegaciones base, los catálogos iniciales y la cuenta `superadmin`. Se recomienda cambiar inmediatamente la contraseña inicial desde el menú de usuario y habilitar Google Authenticator (2FA).
-- **Respaldo de base de datos:** Toda la información persistente del servidor reside en `data/sispol.sqlite` (y sus archivos WAL asociados). Se recomienda programar copias periódicas de la carpeta `data/` además de utilizar el módulo integrado de respaldos JSON.
+- **Primer acceso:** Al iniciar por primera vez con la base de datos vacía, el servidor crea automáticamente la dependencia base, los catálogos iniciales y la cuenta `superadmin`. Se recomienda cambiar la contraseña inicial desde el menú de usuario y habilitar Google Authenticator (2FA).
+- **Respaldo de base de datos:** Toda la información persistente del servidor reside en `data/sispol.sqlite` (y sus archivos WAL asociados). Se recomienda programar copias periódicas de la carpeta `data/` además de utilizar el módulo integrado de respaldos.
