@@ -454,7 +454,7 @@ function initializeSchema() {
       readOnly: 1,
       canExport: 1,
       canResetCounters: 0,
-      allowedModules: JSON.stringify(['dashboard', 'expedientes', 'elementos', 'calendario', 'numerario', 'ppi', 'personal']),
+      allowedModules: JSON.stringify(['dashboard', 'expedientes', 'sin_oficio', 'elementos', 'calendario', 'numerario', 'ppi', 'personal']),
       allDelegacionesAccess: 0,
       canAdminModules: 0,
       isSystem: 1
@@ -468,7 +468,7 @@ function initializeSchema() {
       readOnly: 0,
       canExport: 1,
       canResetCounters: 0,
-      allowedModules: JSON.stringify(['dashboard', 'expedientes', 'elementos', 'calendario', 'numerario', 'ppi', 'personal']),
+      allowedModules: JSON.stringify(['dashboard', 'expedientes', 'sin_oficio', 'elementos', 'calendario', 'numerario', 'ppi', 'personal']),
       allDelegacionesAccess: 0,
       canAdminModules: 0,
       isSystem: 1
@@ -482,7 +482,7 @@ function initializeSchema() {
       readOnly: 0,
       canExport: 1,
       canResetCounters: 0,
-      allowedModules: JSON.stringify(['dashboard', 'expedientes', 'elementos', 'calendario', 'numerario', 'ppi', 'personal']),
+      allowedModules: JSON.stringify(['dashboard', 'expedientes', 'sin_oficio', 'elementos', 'calendario', 'numerario', 'ppi', 'personal']),
       allDelegacionesAccess: 0,
       canAdminModules: 0,
       isSystem: 1
@@ -496,7 +496,7 @@ function initializeSchema() {
       readOnly: 0,
       canExport: 1,
       canResetCounters: 0,
-      allowedModules: JSON.stringify(['dashboard', 'expedientes', 'elementos', 'calendario', 'numerario', 'ppi']),
+      allowedModules: JSON.stringify(['dashboard', 'expedientes', 'sin_oficio', 'elementos', 'calendario', 'numerario', 'ppi']),
       allDelegacionesAccess: 0,
       canAdminModules: 0,
       isSystem: 0
@@ -510,7 +510,7 @@ function initializeSchema() {
       readOnly: 0,
       canExport: 1,
       canResetCounters: 1,
-      allowedModules: JSON.stringify(['dashboard', 'expedientes', 'elementos', 'calendario', 'numerario', 'ppi', 'personal']),
+      allowedModules: JSON.stringify(['dashboard', 'expedientes', 'sin_oficio', 'elementos', 'calendario', 'numerario', 'ppi', 'personal']),
       allDelegacionesAccess: 0,
       canAdminModules: 0,
       isSystem: 0
@@ -524,7 +524,7 @@ function initializeSchema() {
       readOnly: 1,
       canExport: 1,
       canResetCounters: 0,
-      allowedModules: JSON.stringify(['dashboard', 'tareas', 'expedientes', 'elementos', 'calendario', 'numerario', 'ppi', 'personal']),
+      allowedModules: JSON.stringify(['dashboard', 'tareas', 'expedientes', 'sin_oficio', 'elementos', 'calendario', 'numerario', 'ppi', 'personal']),
       allDelegacionesAccess: 1,
       canAdminModules: 0,
       isSystem: 0
@@ -539,7 +539,7 @@ function initializeSchema() {
       canExport: 1,
       canResetCounters: 1,
       canConfigurePlazos: 1,
-      allowedModules: JSON.stringify(['dashboard', 'tareas', 'expedientes', 'elementos', 'calendario', 'numerario', 'ppi', 'personal', 'membrete', 'catalogos', 'respaldos', 'usuarios']),
+      allowedModules: JSON.stringify(['dashboard', 'tareas', 'expedientes', 'sin_oficio', 'elementos', 'calendario', 'numerario', 'ppi', 'personal', 'membrete', 'catalogos', 'respaldos', 'usuarios']),
       allDelegacionesAccess: 0,
       canAdminModules: 1,
       isSystem: 1
@@ -554,7 +554,7 @@ function initializeSchema() {
       canExport: 1,
       canResetCounters: 1,
       canConfigurePlazos: 1,
-      allowedModules: JSON.stringify(['dashboard', 'tareas', 'expedientes', 'elementos', 'calendario', 'numerario', 'ppi', 'personal', 'membrete', 'catalogos', 'respaldos', 'usuarios', 'modulos', 'auditoria']),
+      allowedModules: JSON.stringify(['dashboard', 'tareas', 'expedientes', 'sin_oficio', 'elementos', 'calendario', 'numerario', 'ppi', 'personal', 'membrete', 'catalogos', 'respaldos', 'usuarios', 'modulos', 'auditoria']),
       allDelegacionesAccess: 1,
       canAdminModules: 1,
       isSystem: 1
@@ -600,7 +600,7 @@ function initializeSchema() {
   const countUsers = db.prepare('SELECT count(*) as count FROM users').get() as { count: number };
   if (countUsers.count === 0) {
     const allModules = [
-      'dashboard', 'tareas', 'expedientes', 'elementos', 'calendario', 'numerario', 'ppi',
+      'dashboard', 'tareas', 'expedientes', 'sin_oficio', 'elementos', 'calendario', 'numerario', 'ppi',
       'personal',
       'membrete', 'catalogos', 'respaldos', 'usuarios', 'modulos', 'auditoria'
     ];
@@ -1143,6 +1143,63 @@ function initializeSchema() {
     }
   } catch (err) {
     console.warn('[D.I.F. Migration v5 Calendario Warning]:', err);
+  }
+
+  // One-time idempotent migration v6: add 'sin_oficio' module to roles, users, and nav_modules
+  try {
+    const sinOficioMigrated = db.prepare("SELECT valueJson FROM app_settings WHERE key = 'migrated_sin_oficio_module_v1'").get();
+    if (!sinOficioMigrated) {
+      const addSinOficioModule = (raw: string | null | undefined): string[] => {
+        const parsed = (() => {
+          try { return JSON.parse(raw || '[]'); } catch { return []; }
+        })();
+        const list: string[] = Array.isArray(parsed) ? [...parsed] : [];
+        if (!list.includes('sin_oficio')) {
+          const expIdx = list.indexOf('expedientes');
+          const insertIdx = expIdx >= 0 ? expIdx + 1 : list.length;
+          list.splice(insertIdx, 0, 'sin_oficio');
+        }
+        return list;
+      };
+
+      const roleRows = db.prepare('SELECT id, allowedModules FROM custom_roles').all() as { id: number; allowedModules: string }[];
+      const updRole = db.prepare('UPDATE custom_roles SET allowedModules = ? WHERE id = ?');
+      for (const r of roleRows) {
+        updRole.run(JSON.stringify(addSinOficioModule(r.allowedModules)), r.id);
+      }
+
+      const userRows = db.prepare('SELECT id, allowedModules FROM users').all() as { id: number; allowedModules: string }[];
+      const updUser = db.prepare('UPDATE users SET allowedModules = ? WHERE id = ?');
+      for (const u of userRows) {
+        updUser.run(JSON.stringify(addSinOficioModule(u.allowedModules)), u.id);
+      }
+
+      const navRow = db.prepare("SELECT valueJson FROM app_settings WHERE key = 'nav_modules'").get() as { valueJson: string } | undefined;
+      if (navRow?.valueJson) {
+        try {
+          const navList = JSON.parse(navRow.valueJson);
+          if (Array.isArray(navList) && !navList.some((m: any) => m?.id === 'sin_oficio')) {
+            const expIdx = navList.findIndex((m: any) => m?.id === 'expedientes');
+            const insertIdx = expIdx >= 0 ? expIdx + 1 : navList.length;
+            navList.splice(insertIdx, 0, {
+              id: 'sin_oficio',
+              label: 'Causas sin Oficio',
+              iconName: 'AlertTriangle',
+              order: insertIdx + 1,
+              enabled: true,
+              parentModuleId: null
+            });
+            const normalized = navList.map((m: any, idx: number) => ({ ...m, order: idx + 1 }));
+            db.prepare("UPDATE app_settings SET valueJson = ? WHERE key = 'nav_modules'").run(JSON.stringify(normalized));
+          }
+        } catch {}
+      }
+
+      db.prepare("INSERT INTO app_settings (key, valueJson) VALUES ('migrated_sin_oficio_module_v1', ?)")
+        .run(JSON.stringify({ at: new Date().toISOString() }));
+    }
+  } catch (err) {
+    console.warn('[D.I.F. Migration v6 Sin Oficio Warning]:', err);
   }
 }
 

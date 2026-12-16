@@ -460,9 +460,18 @@ export default function App() {
     }
   }).length;
 
+  const sinOficioCount = filteredData.expedientes.filter((e) => {
+    try {
+      return Boolean(JSON.parse(e.customFieldsJson).isFaltaOficio);
+    } catch {
+      return false;
+    }
+  }).length;
+
   const counts = {
     tareas: totalTareasCount,
     expedientes: filteredData.expedientes.length,
+    sin_oficio: sinOficioCount,
     elementos: filteredData.elementosPeritados?.length || 0,
     numerario: foliosCount,
     ppi: ppiExpedientesCount,
@@ -557,6 +566,21 @@ export default function App() {
 
           {currentModule === 'expedientes' && (
             <ExpedientesModule
+              expedientes={filteredData.expedientes}
+              elementosPeritados={filteredData.elementosPeritados || []}
+              catalogs={filteredData.dynamicCatalogs}
+              personalList={filteredData.personal}
+              institutionalConfig={institutionalConfig}
+              delegacionId={activeDelegacionId}
+              onNavigate={(mod) => setCurrentModule(mod)}
+              onRefresh={refreshData}
+              canDelete={canDelete}
+            />
+          )}
+
+          {currentModule === 'sin_oficio' && (
+            <ExpedientesModule
+              mode="sin_oficio"
               expedientes={filteredData.expedientes}
               elementosPeritados={filteredData.elementosPeritados || []}
               catalogs={filteredData.dynamicCatalogs}
@@ -670,6 +694,7 @@ export default function App() {
             'dashboard',
             'tareas',
             'expedientes',
+            'sin_oficio',
             'elementos',
             'calendario',
             'numerario',

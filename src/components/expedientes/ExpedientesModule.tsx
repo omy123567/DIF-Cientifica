@@ -89,6 +89,7 @@ interface ExpedientesModuleProps {
   canDelete?: boolean;
   delegacionId?: number;
   onNavigate?: (module: string) => void;
+  mode?: 'all' | 'sin_oficio';
 }
 
 export const ExpedientesModule: React.FC<ExpedientesModuleProps> = ({
@@ -100,14 +101,21 @@ export const ExpedientesModule: React.FC<ExpedientesModuleProps> = ({
   onRefresh,
   canDelete = true,
   delegacionId,
-  onNavigate
+  onNavigate,
+  mode = 'all'
 }) => {
+  const isSinOficioModule = mode === 'sin_oficio';
   const perms = usePermissions();
   const effectiveCanDelete = canDelete && perms.canDelete;
-  const colCfg = useTableColumns('expedientes', EXPEDIENTES_COLUMNS);
+  const colCfg = useTableColumns(isSinOficioModule ? 'sin_oficio' : 'expedientes', EXPEDIENTES_COLUMNS);
 
   // Navigation tab: 'all' | 'faltaOficio' | 'ppi'
   const [activeTab, setActiveTab] = useState<'all' | 'faltaOficio' | 'ppi'>('all');
+
+  useEffect(() => {
+    setActiveTab('all');
+    setSelectedCaseIds([]);
+  }, [mode]);
 
   // Search & Filters
   const [showFilters, setShowFilters] = useState(true);
@@ -252,6 +260,19 @@ export const ExpedientesModule: React.FC<ExpedientesModuleProps> = ({
     return ordered;
   }, [catalogs]);
 
+  // Base list scoped to module mode (Causas sin Oficio strictly excludes any case that already has an oficio)
+  const scopedExpedientes = useMemo(() => {
+    if (!isSinOficioModule) return expedientes;
+    return expedientes.filter((e) => {
+      try {
+        const c = e.customFieldsJson ? JSON.parse(e.customFieldsJson) : {};
+        return Boolean(c?.isFaltaOficio);
+      } catch {
+        return false;
+      }
+    });
+  }, [expedientes, isSinOficioModule]);
+
   // Helper to determine if an expediente has missing/incomplete fields
   const checkIsIncomplete = (exp: Expediente): { isIncomplete: boolean; reason: string } => {
     let custom: any = {};
@@ -261,13 +282,22 @@ export const ExpedientesModule: React.FC<ExpedientesModuleProps> = ({
       // ignore
     }
 
-    // Rule 2: Falta de Oficio must have instructor and summary
+    // Rule 2: Falta de Oficio requires Personal a Cargo, Tipo de Requerimiento, Dependencia, Fecha de Realización y Resumen
     if (custom.isFaltaOficio) {
-      if (!String(exp.personalAsignado ?? '').trim()) {
+      if (!String(custom.personalACargo ?? exp.personalAsignado ?? '').trim()) {
         return { isIncomplete: true, reason: 'Falta Personal a Cargo de la Instrucción' };
       }
-      if (!String(exp.caratula ?? '').trim() && !String(exp.observaciones ?? '').trim()) {
-        return { isIncomplete: true, reason: 'Falta Resumen Operativo' };
+      if (!String(exp.tipoRequerimiento ?? '').trim()) {
+        return { isIncomplete: true, reason: 'Falta Tipo de Requerimiento' };
+      }
+      if (!String(exp.dependenciaSolicitante ?? custom.dependenciaSolicitante ?? '').trim()) {
+        return { isIncomplete: true, reason: 'Falta Dependencia' };
+      }
+      if (!String(custom.fechaRealizacion ?? exp.fechaIngreso ?? '').trim()) {
+        return { isIncomplete: true, reason: 'Falta Fecha de Realización' };
+      }
+      if (!String(custom.resumen ?? exp.caratula ?? '').trim()) {
+        return { isIncomplete: true, reason: 'Falta Resumen' };
       }
     }
 
@@ -309,32 +339,32 @@ export const ExpedientesModule: React.FC<ExpedientesModuleProps> = ({
 
   // Count total incomplete records
   const totalIncompletosCount = useMemo(() => {
-    return expedientes.filter((e) => checkIsIncomplete(e).isIncomplete).length;
-  }, [expedientes]);
+    return scopedExpedientes.filter((e) => checkIsIncomplete(e).isIncomplete).length;
+  }, [scopedExpedientes]);
 
   // Count total PPI records
   const totalPpiCount = useMemo(() => {
-    return expedientes.filter((e) => {
+    return scopedExpedientes.filter((e) => {
       try {
         return JSON.parse(e.customFieldsJson).isPPI;
       } catch {
         return false;
       }
     }).length;
-  }, [expedientes]);
+  }, [scopedExpedientes]);
 
   // Extract unique filter options
   const requerimientos = useMemo(
-    () => Array.from(new Set(expedientes.map((e) => e.tipoRequerimiento).filter(Boolean))),
-    [expedientes]
+    () => Array.from(new Set(scopedExpedientes.map((e) => e.tipoRequerimiento).filter(Boolean))),
+    [scopedExpedientes]
   );
   const juzgados = useMemo(
-    () => Array.from(new Set(expedientes.map((e) => e.juzgado).filter(Boolean))),
-    [expedientes]
+    () => Array.from(new Set(scopedExpedientes.map((e) => e.juzgado).filter(Boolean))),
+    [scopedExpedientes]
   );
   const aniosDisponibles = useMemo(
-    () => Array.from(new Set(expedientes.map((e) => e.anio).filter(Boolean))).sort((a, b) => Number(b) - Number(a)),
-    [expedientes]
+    () => Array.from(new Set(scopedExpedientes.map((e) => e.anio).filter(Boolean))).sort((a, b) => Number(b) - Number(a)),
+    [scopedExpedientes]
   );
 
   const diasAlertaProximo = institutionalConfig?.diasAlertaProximo ?? 3;
@@ -385,13 +415,13 @@ export const ExpedientesModule: React.FC<ExpedientesModuleProps> = ({
   const deadlineCounts = useMemo(() => {
     let vencidos = 0;
     let proximos = 0;
-    expedientes.forEach((e) => {
+    scopedExpedientes.forEach((e) => {
       const st = getDeadlineStatus(e);
       if (st.kind === 'VENCIDO') vencidos++;
       else if (st.kind === 'PROXIMO') proximos++;
     });
     return { vencidos, proximos };
-  }, [expedientes, diasParaInformeDefault, diasAlertaProximo]);
+  }, [scopedExpedientes, diasParaInformeDefault, diasAlertaProximo]);
 
   const activeFiltersCount = useMemo(() => {
     let count = 0;
@@ -419,7 +449,7 @@ export const ExpedientesModule: React.FC<ExpedientesModuleProps> = ({
 
   // Filtered lists
   const filteredExpedientes = useMemo(() => {
-    return expedientes.filter((e) => {
+    return scopedExpedientes.filter((e) => {
       let custom: any = {};
       try {
         custom = e.customFieldsJson ? JSON.parse(e.customFieldsJson) : {};
@@ -428,7 +458,7 @@ export const ExpedientesModule: React.FC<ExpedientesModuleProps> = ({
       }
 
       // Tab constraint
-      if (activeTab === 'faltaOficio') {
+      if (!isSinOficioModule && activeTab === 'faltaOficio') {
         if (!custom.isFaltaOficio) return false;
       }
       if (activeTab === 'ppi') {
@@ -461,8 +491,10 @@ export const ExpedientesModule: React.FC<ExpedientesModuleProps> = ({
         const query = searchTerm.toLowerCase().trim();
         const nroMatch = `${e.nroExpediente ?? ''}/${e.anio ?? ''}`.toLowerCase().includes(query);
         const caratulaMatch = String(e.caratula ?? '').toLowerCase().includes(query);
+        const depMatch = String(e.dependenciaSolicitante ?? custom.dependenciaSolicitante ?? '').toLowerCase().includes(query);
         const oficioMatch = String(custom.oficioOrigen ?? e.tipoOficio ?? '').toLowerCase().includes(query);
         const obsMatch = String(e.observaciones ?? '').toLowerCase().includes(query);
+        const personalMatch = String(custom.personalACargo ?? e.personalAsignado ?? '').toLowerCase().includes(query);
         const informeMatch = String(custom.informeTecnicoNro ?? '').toLowerCase().includes(query);
         const ppiOfficers: Array<{
           apellidoNombre?: string;
@@ -487,17 +519,17 @@ export const ExpedientesModule: React.FC<ExpedientesModuleProps> = ({
               String(o.dni ?? '').includes(query)
           );
 
-        return nroMatch || caratulaMatch || oficioMatch || obsMatch || informeMatch || ppiMatch;
+        return nroMatch || caratulaMatch || depMatch || oficioMatch || obsMatch || personalMatch || informeMatch || ppiMatch;
       }
 
       return true;
     });
-  }, [expedientes, activeTab, filterReq, filterJuzgado, filterEstado, filterAnio, filterIncompletos, filterPPI, filterVencimiento, searchTerm, diasParaInformeDefault, diasAlertaProximo]);
+  }, [scopedExpedientes, isSinOficioModule, activeTab, filterReq, filterJuzgado, filterEstado, filterAnio, filterIncompletos, filterPPI, filterVencimiento, searchTerm, diasParaInformeDefault, diasAlertaProximo]);
 
   // Selected cases for combination
   const selectedCasesForCombine = useMemo(() => {
-    return expedientes.filter((e) => e.id && selectedCaseIds.includes(e.id));
-  }, [expedientes, selectedCaseIds]);
+    return scopedExpedientes.filter((e) => e.id && selectedCaseIds.includes(e.id));
+  }, [scopedExpedientes, selectedCaseIds]);
 
   // Actions
   const handleSaveExpediente = async (expData: Expediente) => {
@@ -720,18 +752,21 @@ export const ExpedientesModule: React.FC<ExpedientesModuleProps> = ({
     setEditingExpediente({
       nroExpediente: '',
       anio: today.getFullYear().toString(),
-      tipoOficio: 'Oficio J',
+      tipoOficio: '',
       estado: 'Iniciado',
-      tipoRequerimiento: 'Resguardo de Evidencia',
+      tipoRequerimiento: 'Pericia Informática',
       fechaIngreso: todayDmy,
       fechaVencimiento: vencDmy,
       plazoDias: diasParaInformeDefault,
       juzgado: '',
+      dependenciaSolicitante: '',
       caratula: '',
       personalAsignado: '',
       observaciones: '',
       customFieldsJson: JSON.stringify({
         isFaltaOficio: true,
+        hasDependencia: true,
+        fechaRealizacion: todayDmy,
         isPPI: false,
         isTareaRealizadaEjecutada: false
       })
@@ -744,20 +779,51 @@ export const ExpedientesModule: React.FC<ExpedientesModuleProps> = ({
       {/* Module vs Submodules Navigation Banner */}
       <div className="flex flex-wrap items-center justify-between gap-3 p-3 bg-gradient-to-r from-slate-900 to-slate-800 text-white rounded-2xl border border-slate-700 shadow-xs">
         <div className="flex items-center gap-2">
-          <span className="text-[10px] uppercase tracking-wider font-extrabold text-blue-400 bg-blue-950/80 px-2 py-0.5 rounded border border-blue-800">
-            Módulo Principal
+          <span
+            className={`text-[10px] uppercase tracking-wider font-extrabold px-2 py-0.5 rounded border ${
+              isSinOficioModule
+                ? 'text-amber-300 bg-amber-950/80 border-amber-700'
+                : 'text-blue-400 bg-blue-950/80 border-blue-800'
+            }`}
+          >
+            {isSinOficioModule ? 'Módulo Operativo' : 'Módulo Principal'}
           </span>
           <span className="text-xs font-bold text-white flex items-center gap-1.5">
-            <FileText className="w-4 h-4 text-blue-400" />
-            <span>Expedientes &amp; Evidencias</span>
+            {isSinOficioModule ? (
+              <AlertTriangle className="w-4 h-4 text-amber-400" />
+            ) : (
+              <FileText className="w-4 h-4 text-blue-400" />
+            )}
+            <span>{isSinOficioModule ? 'Causas sin Oficio' : 'Expedientes & Evidencias'}</span>
           </span>
         </div>
 
         {onNavigate && (
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
             <span className="text-[11px] text-slate-400 font-medium hidden md:inline">
-              Submódulos relacionados:
+              Módulos relacionados:
             </span>
+            {isSinOficioModule ? (
+              <button
+                type="button"
+                onClick={() => onNavigate('expedientes')}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-blue-200 bg-blue-950/60 hover:bg-blue-600 hover:text-white border border-blue-800 transition-all shadow-xs"
+                title="Ver todos los expedientes con oficio"
+              >
+                <FileText className="w-3.5 h-3.5 text-blue-400" />
+                <span>Expedientes &amp; Evidencias</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => onNavigate('sin_oficio')}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-amber-200 bg-amber-950/60 hover:bg-amber-600 hover:text-white border border-amber-800 transition-all shadow-xs"
+                title="Abrir módulo dedicado de Causas sin Oficio"
+              >
+                <AlertTriangle className="w-3.5 h-3.5 text-amber-400" />
+                <span>Causas sin Oficio</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => onNavigate('elementos')}
@@ -784,11 +850,21 @@ export const ExpedientesModule: React.FC<ExpedientesModuleProps> = ({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
         <div>
           <h1 className="text-xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
-            <FileText className="w-6 h-6 text-blue-600" />
-            <span>Gestión de Expedientes Judiciales y Evidencias</span>
+            {isSinOficioModule ? (
+              <AlertTriangle className="w-6 h-6 text-amber-500" />
+            ) : (
+              <FileText className="w-6 h-6 text-blue-600" />
+            )}
+            <span>
+              {isSinOficioModule
+                ? 'Causas sin Oficio'
+                : 'Gestión de Expedientes Judiciales y Evidencias'}
+            </span>
           </h1>
           <p className="text-xs text-slate-500 mt-0.5">
-            Registro con/sin oficio, plazo de {diasParaInformeDefault} días (alerta naranja {diasAlertaProximo}d previos, rojo vencidos), pericias y reporte individual por caso.
+            {isSinOficioModule
+              ? 'Actuaciones preliminares sin oficio formal, con todas las acciones periciales. Al registrar el oficio y completar los datos faltantes pasan al módulo Expedientes.'
+              : `Registro con/sin oficio, plazo de ${diasParaInformeDefault} días (alerta naranja ${diasAlertaProximo}d previos, rojo vencidos), pericias y reporte individual por caso.`}
           </p>
         </div>
 
@@ -816,14 +892,16 @@ export const ExpedientesModule: React.FC<ExpedientesModuleProps> = ({
               <button
                 onClick={() => setIsLibroModalOpen(true)}
                 className="flex items-center gap-1.5 px-3 py-2.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 hover:bg-slate-50 border border-slate-300 dark:border-slate-700 rounded-xl transition-colors shadow-xs"
-                title="Generar Libro de Registro de Expedientes Oficial (Filtrable por tiempo y N° inicial)"
+                title="Generar Libro de Registro Oficial (Filtrable por tiempo y N° inicial)"
               >
                 <Download className="w-3.5 h-3.5 text-blue-600" />
                 <span>Libro PDF</span>
               </button>
 
               <button
-                onClick={() => exportIndividualJson('Expedientes', expedientes)}
+                onClick={() =>
+                  exportIndividualJson(isSinOficioModule ? 'Causas_Sin_Oficio' : 'Expedientes', scopedExpedientes)
+                }
                 className="flex items-center gap-1.5 px-3 py-2.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 hover:bg-slate-50 border border-slate-300 dark:border-slate-700 rounded-xl transition-colors shadow-xs"
               >
                 <Download className="w-3.5 h-3.5" />
@@ -844,16 +922,18 @@ export const ExpedientesModule: React.FC<ExpedientesModuleProps> = ({
                 <span>+ Nueva Causa Sin Oficio</span>
               </button>
 
-              <button
-                onClick={() => {
-                  setEditingExpediente(null);
-                  setIsFormOpen(true);
-                }}
-                className="flex items-center gap-2 px-4 py-2.5 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-md transition-all active:scale-95"
-              >
-                <Plus className="w-4 h-4" />
-                <span>+ Nuevo Expediente</span>
-              </button>
+              {!isSinOficioModule && (
+                <button
+                  onClick={() => {
+                    setEditingExpediente(null);
+                    setIsFormOpen(true);
+                  }}
+                  className="flex items-center gap-2 px-4 py-2.5 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-md transition-all active:scale-95"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>+ Nuevo Expediente</span>
+                </button>
+              )}
             </>
           )}
         </div>
@@ -870,29 +950,33 @@ export const ExpedientesModule: React.FC<ExpedientesModuleProps> = ({
                 : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-300'
             }`}
           >
-            Todos los Expedientes ({expedientes.length})
+            {isSinOficioModule
+              ? `Causas sin Oficio (${scopedExpedientes.length})`
+              : `Todos los Expedientes (${scopedExpedientes.length})`}
           </button>
 
-          <button
-            onClick={() => setActiveTab('faltaOficio')}
-            className={`pb-3 px-3 text-xs font-bold border-b-2 transition-all flex items-center gap-1.5 whitespace-nowrap ${
-              activeTab === 'faltaOficio'
-                ? 'border-amber-500 text-amber-600 dark:text-amber-400'
-                : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-300'
-            }`}
-          >
-            <AlertTriangle className="w-3.5 h-3.5 text-amber-500" />
-            <span>Casos Falta de Oficio</span>
-            <span className="text-[10px] bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 px-1.5 py-0.2 rounded-full font-mono">
-              {expedientes.filter((e) => {
-                try {
-                  return Boolean((e.customFieldsJson ? JSON.parse(e.customFieldsJson) : {}).isFaltaOficio);
-                } catch {
-                  return false;
-                }
-              }).length}
-            </span>
-          </button>
+          {!isSinOficioModule && (
+            <button
+              onClick={() => setActiveTab('faltaOficio')}
+              className={`pb-3 px-3 text-xs font-bold border-b-2 transition-all flex items-center gap-1.5 whitespace-nowrap ${
+                activeTab === 'faltaOficio'
+                  ? 'border-amber-500 text-amber-600 dark:text-amber-400'
+                  : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-300'
+              }`}
+            >
+              <AlertTriangle className="w-3.5 h-3.5 text-amber-500" />
+              <span>Casos Falta de Oficio</span>
+              <span className="text-[10px] bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 px-1.5 py-0.2 rounded-full font-mono">
+                {expedientes.filter((e) => {
+                  try {
+                    return Boolean((e.customFieldsJson ? JSON.parse(e.customFieldsJson) : {}).isFaltaOficio);
+                  } catch {
+                    return false;
+                  }
+                }).length}
+              </span>
+            </button>
+          )}
 
           <button
             onClick={() => setActiveTab('ppi')}
@@ -903,7 +987,7 @@ export const ExpedientesModule: React.FC<ExpedientesModuleProps> = ({
             }`}
           >
             <ShieldAlert className="w-3.5 h-3.5 text-sky-500" />
-            <span>Causas PPI ({totalPpiCount})</span>
+            <span>{isSinOficioModule ? `PPI Sin Oficio (${totalPpiCount})` : `Causas PPI (${totalPpiCount})`}</span>
           </button>
         </div>
 
@@ -1002,7 +1086,7 @@ export const ExpedientesModule: React.FC<ExpedientesModuleProps> = ({
 
           <div className="flex items-center gap-3 flex-wrap">
             <div className="text-slate-400 text-xs">
-              Mostrando <strong className="text-slate-700 dark:text-slate-200 font-mono">{filteredExpedientes.length}</strong> de <span className="font-mono">{expedientes.length}</span> expedientes
+              Mostrando <strong className="text-slate-700 dark:text-slate-200 font-mono">{filteredExpedientes.length}</strong> de <span className="font-mono">{scopedExpedientes.length}</span> {isSinOficioModule ? 'causas sin oficio' : 'expedientes'}
             </div>
             <TableColumnsSelector
               columns={colCfg.columns}
@@ -1185,14 +1269,16 @@ export const ExpedientesModule: React.FC<ExpedientesModuleProps> = ({
                             <span className="font-bold text-slate-900 dark:text-white font-mono text-sm">
                               {custom.isFaltaOficio ? (
                                 <span className="text-amber-600 dark:text-amber-400 font-bold">
-                                  FO-{exp.nroExpediente}
+                                  {exp.nroExpediente ? `FO-${exp.nroExpediente}` : 'SIN OFICIO'}
                                 </span>
                               ) : (
                                 `N° ${exp.nroExpediente}/${exp.anio}`
                               )}
                             </span>
                             <span className="text-[11px] text-slate-500 font-mono">
-                              {custom.oficioOrigen || exp.tipoOficio}
+                              {custom.isFaltaOficio
+                                ? `Sin N° Expte. · ${custom.fechaRealizacion || exp.fechaIngreso || '-'}`
+                                : (custom.oficioOrigen || exp.tipoOficio)}
                             </span>
 
                             <div className="flex items-center gap-1 mt-1 flex-wrap">
@@ -1429,9 +1515,20 @@ export const ExpedientesModule: React.FC<ExpedientesModuleProps> = ({
                         </td>
                       )}
 
-                      {/* Acciones visibles (Recepción Elem. / N° Inf. Téc. / Acciones / Editar / Eliminar) */}
+                      {/* Acciones visibles (Registrar Oficio si aplica / Recepción Elem. / N° Inf. Téc. / Acciones / Editar / Eliminar) */}
                       <td className="py-3 px-4 text-right whitespace-nowrap">
                         <div className="flex items-center justify-end gap-1.5 shrink-0">
+                          {custom.isFaltaOficio && perms.canEdit && (
+                            <button
+                              type="button"
+                              onClick={() => setReceivingExpediente(exp)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-bold whitespace-nowrap shrink-0 text-emerald-800 dark:text-emerald-200 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/60 border border-emerald-300 dark:border-emerald-700 rounded-lg transition-colors"
+                              title="Registrar Oficio judicial y completar los datos faltantes"
+                            >
+                              <Inbox className="w-3.5 h-3.5 shrink-0" />
+                              <span>Registrar Oficio</span>
+                            </button>
+                          )}
                           {perms.canEdit && (() => {
                             const isRetiro =
                               custom.modalidadRecepcionElementos === 'A_RETIRAR' ||
@@ -1534,6 +1631,8 @@ export const ExpedientesModule: React.FC<ExpedientesModuleProps> = ({
         <RecepcionarOficioModal
           isOpen={true}
           expediente={receivingExpediente}
+          existingExpedientes={expedientes}
+          defaultDiasInforme={diasParaInformeDefault}
           onClose={() => setReceivingExpediente(null)}
           onSuccess={() => {
             setReceivingExpediente(null);
@@ -1599,7 +1698,7 @@ export const ExpedientesModule: React.FC<ExpedientesModuleProps> = ({
       {isLibroModalOpen && (
         <LibroPdfOptionsModal
           isOpen={isLibroModalOpen}
-          expedientes={expedientes}
+          expedientes={scopedExpedientes}
           config={institutionalConfig}
           onClose={() => setIsLibroModalOpen(false)}
         />
@@ -1889,7 +1988,9 @@ export const ExpedientesModule: React.FC<ExpedientesModuleProps> = ({
             <div className="px-3 py-2 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
               <div className="min-w-0">
                 <p className="font-bold font-mono text-slate-900 dark:text-white truncate">
-                  Expte. N° {exp.nroExpediente}/{exp.anio}
+                  {ctxCustom.isFaltaOficio && !exp.nroExpediente
+                    ? `Causa Sin Oficio${exp.id ? ` #${exp.id}` : ''}`
+                    : `Expte. N° ${exp.nroExpediente}/${exp.anio}`}
                 </p>
                 <p className="text-[10px] text-slate-500">Cargar Acciones del Expediente</p>
               </div>

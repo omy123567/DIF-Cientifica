@@ -32,7 +32,8 @@ import {
   Trash2,
   FolderPlus,
   Edit3,
-  History
+  History,
+  AlertTriangle
 } from 'lucide-react';
 import { NavModuleItem } from '../../types/sgp';
 
@@ -42,22 +43,24 @@ export const DEFAULT_NAV_MODULES: NavModuleItem[] = [
   { id: 'dashboard', label: 'Dashboard Ejecutivo', iconName: 'BarChart3', order: 1, enabled: true, parentModuleId: null },
   { id: 'tareas', label: 'Tareas Realizadas', iconName: 'ClipboardCheck', order: 2, enabled: true, parentModuleId: null },
   { id: 'expedientes', label: 'Expedientes & Evidencias', iconName: 'FileText', order: 3, enabled: true, parentModuleId: null },
-  { id: 'elementos', label: 'Elementos Peritados', iconName: 'Cpu', order: 4, enabled: true, parentModuleId: null },
-  { id: 'calendario', label: 'Calendario', iconName: 'Calendar', order: 5, enabled: true, parentModuleId: null },
-  { id: 'ppi', label: 'Causas PPI (Policial)', iconName: 'ShieldAlert', order: 6, enabled: true, parentModuleId: 'expedientes' },
-  { id: 'numerario', label: 'Numerario & Folios', iconName: 'Hash', order: 7, enabled: true, parentModuleId: null },
-  { id: 'personal', label: 'Personal & Legajos', iconName: 'Users', order: 8, enabled: true, parentModuleId: null },
-  { id: 'membrete', label: 'Membrete Oficial', iconName: 'Shield', order: 9, enabled: true, parentModuleId: null },
-  { id: 'catalogos', label: 'Configuración & Catálogos', iconName: 'Settings', order: 10, enabled: true, parentModuleId: null },
-  { id: 'respaldos', label: 'Respaldos & Depuración por Período', iconName: 'Archive', order: 11, enabled: true, parentModuleId: null },
-  { id: 'usuarios', label: 'Gestión de Usuarios y Roles', iconName: 'Users', order: 12, enabled: true, parentModuleId: null },
-  { id: 'auditoria', label: 'Auditoría y Trazabilidad', iconName: 'History', order: 13, enabled: true, parentModuleId: null }
+  { id: 'sin_oficio', label: 'Causas sin Oficio', iconName: 'AlertTriangle', order: 4, enabled: true, parentModuleId: null },
+  { id: 'elementos', label: 'Elementos Peritados', iconName: 'Cpu', order: 5, enabled: true, parentModuleId: null },
+  { id: 'calendario', label: 'Calendario', iconName: 'Calendar', order: 6, enabled: true, parentModuleId: null },
+  { id: 'ppi', label: 'Causas PPI (Policial)', iconName: 'ShieldAlert', order: 7, enabled: true, parentModuleId: 'expedientes' },
+  { id: 'numerario', label: 'Numerario & Folios', iconName: 'Hash', order: 8, enabled: true, parentModuleId: null },
+  { id: 'personal', label: 'Personal & Legajos', iconName: 'Users', order: 9, enabled: true, parentModuleId: null },
+  { id: 'membrete', label: 'Membrete Oficial', iconName: 'Shield', order: 10, enabled: true, parentModuleId: null },
+  { id: 'catalogos', label: 'Configuración & Catálogos', iconName: 'Settings', order: 11, enabled: true, parentModuleId: null },
+  { id: 'respaldos', label: 'Respaldos & Depuración por Período', iconName: 'Archive', order: 12, enabled: true, parentModuleId: null },
+  { id: 'usuarios', label: 'Gestión de Usuarios y Roles', iconName: 'Users', order: 13, enabled: true, parentModuleId: null },
+  { id: 'auditoria', label: 'Auditoría y Trazabilidad', iconName: 'History', order: 14, enabled: true, parentModuleId: null }
 ];
 
 const MODULE_ICON_MAP: Record<string, React.FC<{ className?: string }>> = {
   dashboard: BarChart3,
   tareas: ClipboardCheck,
   expedientes: FileText,
+  sin_oficio: AlertTriangle,
   elementos: Cpu,
   calendario: Calendar,
   ppi: ShieldAlert,
@@ -69,6 +72,7 @@ const MODULE_ICON_MAP: Record<string, React.FC<{ className?: string }>> = {
   usuarios: Users,
   auditoria: History,
   History: History,
+  AlertTriangle: AlertTriangle,
   Folder: Folder,
   FolderTree: FolderTree,
   FolderPlus: FolderPlus,
@@ -99,6 +103,7 @@ const MODULE_COLOR_MAP: Record<string, { bg: string; text: string; ring: string 
   dashboard: { bg: 'bg-blue-600/15', text: 'text-blue-600 dark:text-blue-400', ring: 'ring-blue-500/20' },
   tareas: { bg: 'bg-teal-600/15', text: 'text-teal-600 dark:text-teal-400', ring: 'ring-teal-500/20' },
   expedientes: { bg: 'bg-indigo-600/15', text: 'text-indigo-600 dark:text-indigo-400', ring: 'ring-indigo-500/20' },
+  sin_oficio: { bg: 'bg-amber-600/15', text: 'text-amber-600 dark:text-amber-400', ring: 'ring-amber-500/20' },
   elementos: { bg: 'bg-cyan-600/15', text: 'text-cyan-600 dark:text-cyan-400', ring: 'ring-cyan-500/20' },
   calendario: { bg: 'bg-amber-600/15', text: 'text-amber-600 dark:text-amber-400', ring: 'ring-amber-500/20' },
   ppi: { bg: 'bg-sky-600/15', text: 'text-sky-600 dark:text-sky-400', ring: 'ring-sky-500/20' },
@@ -131,13 +136,19 @@ export const ensureBuiltInModules = (source: NavModuleItem[]): NavModuleItem[] =
   if (!base.some((m) => m.id === 'tareas')) {
     base.splice(1, 0, { id: 'tareas', label: 'Tareas Realizadas', iconName: 'ClipboardCheck', order: 2, enabled: true, parentModuleId: null });
   }
-  if (!base.some((m) => m.id === 'elementos')) {
+  if (!base.some((m) => m.id === 'sin_oficio')) {
     const expIdx = base.findIndex((m) => m.id === 'expedientes');
-    base.splice(expIdx >= 0 ? expIdx + 1 : 3, 0, { id: 'elementos', label: 'Elementos Peritados', iconName: 'Cpu', order: 4, enabled: true, parentModuleId: null });
+    base.splice(expIdx >= 0 ? expIdx + 1 : 3, 0, { id: 'sin_oficio', label: 'Causas sin Oficio', iconName: 'AlertTriangle', order: 4, enabled: true, parentModuleId: null });
+  }
+  if (!base.some((m) => m.id === 'elementos')) {
+    const sinIdx = base.findIndex((m) => m.id === 'sin_oficio');
+    const expIdx = base.findIndex((m) => m.id === 'expedientes');
+    const targetIdx = sinIdx >= 0 ? sinIdx + 1 : (expIdx >= 0 ? expIdx + 1 : 4);
+    base.splice(targetIdx, 0, { id: 'elementos', label: 'Elementos Peritados', iconName: 'Cpu', order: 5, enabled: true, parentModuleId: null });
   }
   if (!base.some((m) => m.id === 'calendario')) {
     const elemIdx = base.findIndex((m) => m.id === 'elementos');
-    base.splice(elemIdx >= 0 ? elemIdx + 1 : 4, 0, { id: 'calendario', label: 'Calendario', iconName: 'Calendar', order: 5, enabled: true, parentModuleId: null });
+    base.splice(elemIdx >= 0 ? elemIdx + 1 : 5, 0, { id: 'calendario', label: 'Calendario', iconName: 'Calendar', order: 6, enabled: true, parentModuleId: null });
   }
   if (!base.some((m) => m.id === 'auditoria')) {
     base.push({ id: 'auditoria', label: 'Auditoría y Trazabilidad', iconName: 'History', order: base.length + 1, enabled: true, parentModuleId: null });

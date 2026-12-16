@@ -48,6 +48,7 @@ const AVAILABLE_MODULES = [
   { id: 'dashboard', label: 'Dashboard Ejecutivo', category: 'General', superuserOnly: false },
   { id: 'tareas', label: 'Tareas Realizadas y Auditoría', category: 'Operativo', superuserOnly: false },
   { id: 'expedientes', label: 'Expedientes & Evidencias', category: 'Judicial', superuserOnly: false },
+  { id: 'sin_oficio', label: 'Causas sin Oficio', category: 'Judicial', superuserOnly: false },
   { id: 'elementos', label: 'Elementos Peritados', category: 'Pericial', superuserOnly: false },
   { id: 'calendario', label: 'Calendario (Pericias y Retiros)', category: 'Pericial', superuserOnly: false },
   { id: 'numerario', label: 'Numerario & Control de Folios', category: 'Oficial', superuserOnly: false },
@@ -240,6 +241,7 @@ export const UsersManagementModule: React.FC<UsersManagementModuleProps> = ({
   const [allowedModules, setAllowedModules] = useState<string[]>([
     'dashboard',
     'expedientes',
+    'sin_oficio',
     'elementos',
     'calendario',
     'numerario',
@@ -268,6 +270,7 @@ export const UsersManagementModule: React.FC<UsersManagementModuleProps> = ({
   const [roleAllowedModules, setRoleAllowedModules] = useState<string[]>([
     'dashboard',
     'expedientes',
+    'sin_oficio',
     'elementos',
     'calendario',
     'numerario',
@@ -427,7 +430,7 @@ export const UsersManagementModule: React.FC<UsersManagementModuleProps> = ({
       setCanChangeUserPasswords(false);
       setCanManageUser2FA(false);
       setCanConfigurePlazos(false);
-      setAllowedModules(['dashboard', 'expedientes', 'elementos', 'calendario', 'numerario', 'ppi', 'personal']);
+      setAllowedModules(['dashboard', 'expedientes', 'sin_oficio', 'elementos', 'calendario', 'numerario', 'ppi', 'personal']);
       setCanAdminModules(false);
     } else if (newRoleName === 'Cargador de Datos') {
       setReadOnly(false);
@@ -439,7 +442,7 @@ export const UsersManagementModule: React.FC<UsersManagementModuleProps> = ({
       setCanChangeUserPasswords(false);
       setCanManageUser2FA(false);
       setCanConfigurePlazos(false);
-      setAllowedModules(['dashboard', 'expedientes', 'elementos', 'calendario', 'numerario', 'ppi', 'personal']);
+      setAllowedModules(['dashboard', 'expedientes', 'sin_oficio', 'elementos', 'calendario', 'numerario', 'ppi', 'personal']);
       setCanAdminModules(false);
     } else if (newRoleName === 'Auditor') {
       setReadOnly(true);
@@ -451,7 +454,7 @@ export const UsersManagementModule: React.FC<UsersManagementModuleProps> = ({
       setCanChangeUserPasswords(false);
       setCanManageUser2FA(false);
       setCanConfigurePlazos(false);
-      setAllowedModules(['dashboard', 'tareas', 'expedientes', 'elementos', 'calendario', 'numerario', 'ppi', 'personal']);
+      setAllowedModules(['dashboard', 'tareas', 'expedientes', 'sin_oficio', 'elementos', 'calendario', 'numerario', 'ppi', 'personal']);
       setCanAdminModules(false);
     } else if (newRoleName === 'Jefe de Turno') {
       setReadOnly(false);
@@ -463,7 +466,7 @@ export const UsersManagementModule: React.FC<UsersManagementModuleProps> = ({
       setCanChangeUserPasswords(false);
       setCanManageUser2FA(false);
       setCanConfigurePlazos(false);
-      setAllowedModules(['dashboard', 'expedientes', 'elementos', 'calendario', 'numerario', 'ppi', 'personal']);
+      setAllowedModules(['dashboard', 'expedientes', 'sin_oficio', 'elementos', 'calendario', 'numerario', 'ppi', 'personal']);
       setCanAdminModules(false);
     } else {
       setReadOnly(false);
@@ -475,7 +478,7 @@ export const UsersManagementModule: React.FC<UsersManagementModuleProps> = ({
       setCanChangeUserPasswords(false);
       setCanManageUser2FA(false);
       setCanConfigurePlazos(false);
-      setAllowedModules(['dashboard', 'expedientes', 'elementos', 'calendario', 'numerario', 'ppi', 'personal']);
+      setAllowedModules(['dashboard', 'expedientes', 'sin_oficio', 'elementos', 'calendario', 'numerario', 'ppi', 'personal']);
       setCanAdminModules(false);
     }
   };
@@ -505,6 +508,7 @@ export const UsersManagementModule: React.FC<UsersManagementModuleProps> = ({
     setAllowedModules([
       'dashboard',
       'expedientes',
+      'sin_oficio',
       'elementos',
       'calendario',
       'numerario',
@@ -672,6 +676,7 @@ export const UsersManagementModule: React.FC<UsersManagementModuleProps> = ({
     setRoleAllowedModules([
       'dashboard',
       'expedientes',
+      'sin_oficio',
       'elementos',
       'calendario',
       'numerario',

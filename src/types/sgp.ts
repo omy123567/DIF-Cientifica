@@ -56,6 +56,7 @@ export interface ExpedienteCustomFields {
   informeTecnicoSerie?: InformeTecnicoSerie;
   fechaPericia?: string;
   fechaRecepcionElementos?: string;
+  fechaRealizacion?: string;
   modalidadRecepcionElementos?: 'YA_RECIBIDOS' | 'A_RETIRAR';
   fechaRetiroElementos?: string;
   retiroLugar?: string;

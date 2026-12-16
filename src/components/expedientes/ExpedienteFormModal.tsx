@@ -78,6 +78,7 @@ export const ExpedienteFormModal: React.FC<ExpedienteFormModalProps> = ({
   // Form State
   const [personalACargo, setPersonalACargo] = useState('');
   const [isFaltaOficio, setIsFaltaOficio] = useState(false);
+  const [wasOriginallyFaltaOficio, setWasOriginallyFaltaOficio] = useState(false);
 
   // Datos relacionados al Expediente
   const [nroExpediente, setNroExpediente] = useState('');
@@ -229,6 +230,7 @@ export const ExpedienteFormModal: React.FC<ExpedienteFormModalProps> = ({
     seHizoTareaRealizada?: boolean;
     resumenTareaRealizada?: string;
     fechaPericia?: string;
+    fechaRealizacion?: string;
     informeTecnicoNro?: string;
     informeTecnicoSerie?: InformeTecnicoSerie;
     personalDiligenciamiento?: string;
@@ -249,17 +251,6 @@ export const ExpedienteFormModal: React.FC<ExpedienteFormModalProps> = ({
       const initAnio = String(initialData.anio ?? new Date().getFullYear());
       const initTipoReq = String(initialData.tipoRequerimiento ?? '') || 'Pericia Informática';
       const initFechaIng = String(initialData.fechaIngreso ?? '');
-      const isNewSynthetic = !initialData.id && !String(initialData.nroExpediente ?? '').trim();
-      const autoNext = getNextExpedienteNumericNumber(existingExpedientes, initAnio);
-
-      setNroExpediente(isNewSynthetic ? autoNext : String(initialData.nroExpediente ?? ''));
-      setAnio(initAnio);
-      setFechaExpediente(initFechaIng);
-      setJuzgado(String(initialData.juzgado ?? ''));
-      setTipoOficio(String(initialData.tipoOficio ?? '') || oficios[0] || 'Oficio J');
-      setTipoRequerimiento(initTipoReq);
-      setObservaciones(String(initialData.observaciones ?? ''));
-      setPrioridad(initialData.prioridad || 'Normal');
 
       let c: ExpedienteCustomFields = {};
       if (initialData.customFieldsJson) {
@@ -275,11 +266,35 @@ export const ExpedienteFormModal: React.FC<ExpedienteFormModalProps> = ({
         }
       }
 
+      const initFaltaOficio = !!c.isFaltaOficio;
+      const isNewSynthetic = !initialData.id && !initFaltaOficio && !String(initialData.nroExpediente ?? '').trim();
+      const autoNext = getNextExpedienteNumericNumber(existingExpedientes, initAnio);
+
+      setNroExpediente(
+        initFaltaOficio
+          ? ''
+          : isNewSynthetic
+          ? autoNext
+          : String(initialData.nroExpediente ?? '')
+      );
+      setAnio(initAnio);
+      setFechaExpediente(initFaltaOficio && c.fechaRealizacion ? String(c.fechaRealizacion) : initFechaIng);
+      setJuzgado(String(initialData.juzgado ?? ''));
+      setTipoOficio(
+        initFaltaOficio
+          ? ''
+          : String(initialData.tipoOficio ?? '') || oficios[0] || 'Oficio J'
+      );
+      setTipoRequerimiento(initTipoReq);
+      setObservaciones(String(initialData.observaciones ?? ''));
+      setPrioridad(initialData.prioridad || 'Normal');
+
       const existingDep = String(initialData.dependenciaSolicitante ?? c.dependenciaSolicitante ?? '').trim();
-      setHasDependencia(Boolean(c.hasDependencia || existingDep));
+      setHasDependencia(initFaltaOficio ? true : Boolean(c.hasDependencia || existingDep));
       setDependenciaSolicitante(existingDep);
       setPersonalACargo(String(c.personalACargo ?? initialData.personalAsignado ?? ''));
-      setIsFaltaOficio(!!c.isFaltaOficio);
+      setIsFaltaOficio(initFaltaOficio);
+      setWasOriginallyFaltaOficio(Boolean(initialData.id && initFaltaOficio));
       setOficioOrigen(String(c.oficioOrigen ?? ''));
       setAnioOficio(String(c.anioOficio ?? initAnio));
       setLetrasOficio(String(c.letrasOficio ?? ''));
@@ -327,6 +342,7 @@ export const ExpedienteFormModal: React.FC<ExpedienteFormModalProps> = ({
         seHizoTareaRealizada: c.seHizoTareaRealizada,
         resumenTareaRealizada: c.resumenTareaRealizada ? String(c.resumenTareaRealizada) : undefined,
         fechaPericia: c.fechaPericia ? String(c.fechaPericia) : undefined,
+        fechaRealizacion: c.fechaRealizacion ? String(c.fechaRealizacion) : undefined,
         informeTecnicoNro: c.informeTecnicoNro ? String(c.informeTecnicoNro) : undefined,
         informeTecnicoSerie: c.informeTecnicoSerie,
         personalDiligenciamiento: c.personalDiligenciamiento ? String(c.personalDiligenciamiento) : undefined
@@ -346,6 +362,7 @@ export const ExpedienteFormModal: React.FC<ExpedienteFormModalProps> = ({
       setAnioOficio(yyyy);
       setPersonalACargo('');
       setIsFaltaOficio(false);
+      setWasOriginallyFaltaOficio(false);
       setTipoOficio(oficios[0] || 'Oficio J');
       setOficioOrigen('');
       setLetrasOficio('');
@@ -378,7 +395,7 @@ export const ExpedienteFormModal: React.FC<ExpedienteFormModalProps> = ({
     const cleanAnio = rawAnio.replace(/\D/g, '').slice(0, 4);
     const prevAuto = getNextExpedienteNumericNumber(existingExpedientes, anio);
     setAnio(cleanAnio);
-    if (!initialData?.id && cleanAnio.length === 4 && (!nroExpediente || nroExpediente === prevAuto)) {
+    if ((!initialData?.id || wasOriginallyFaltaOficio) && !isFaltaOficio && cleanAnio.length === 4 && (!nroExpediente || nroExpediente === prevAuto)) {
       setNroExpediente(getNextExpedienteNumericNumber(existingExpedientes, cleanAnio));
     }
   };
@@ -489,31 +506,38 @@ export const ExpedienteFormModal: React.FC<ExpedienteFormModalProps> = ({
     setFormError(null);
 
     const cleanNroDigits = String(nroExpediente ?? '').replace(/\D/g, '');
-    const cleanAnioDigits = String(anio ?? '').replace(/\D/g, '');
-
-    if (cleanAnioDigits.length !== 4) {
-      setFormError('El campo Año del Expediente es obligatorio y debe tener 4 dígitos.');
-      return;
-    }
+    const dateYearMatch = String(fechaExpediente ?? '').trim().match(/\/(\d{4})$/);
+    const derivedYear = dateYearMatch ? dateYearMatch[1] : new Date().getFullYear().toString();
+    const cleanAnioDigits = isFaltaOficio
+      ? (String(anio ?? '').replace(/\D/g, '').length === 4 ? String(anio).replace(/\D/g, '') : derivedYear)
+      : String(anio ?? '').replace(/\D/g, '');
 
     if (isFaltaOficio) {
       if (!String(personalACargo ?? '').trim()) {
-        setFormError('Personal a cargo de la Instrucción es requerido para registrar un caso Sin Oficio.');
-        return;
-      }
-      if (!String(fechaExpediente ?? '').trim()) {
-        setFormError('Fecha de Expediente es requerida para registrar un caso Sin Oficio.');
+        setFormError('Personal a Cargo de la Instrucción es requerido para registrar una causa Sin Oficio.');
         return;
       }
       if (!String(tipoRequerimiento ?? '').trim()) {
-        setFormError('Tipo de Requerimiento es requerido para registrar un caso Sin Oficio.');
+        setFormError('Tipo de Requerimiento es requerido para registrar una causa Sin Oficio.');
+        return;
+      }
+      if (!String(dependenciaSolicitante ?? '').trim()) {
+        setFormError('Dependencia es requerida para registrar una causa Sin Oficio.');
+        return;
+      }
+      if (!String(fechaExpediente ?? '').trim()) {
+        setFormError('Fecha de Realización es requerida para registrar una causa Sin Oficio.');
         return;
       }
       if (!String(resumen ?? '').trim()) {
-        setFormError('El campo Resumen Expediente es requerido para registrar un caso Sin Oficio.');
+        setFormError('Resumen es requerido para registrar una causa Sin Oficio.');
         return;
       }
     } else {
+      if (cleanAnioDigits.length !== 4) {
+        setFormError('El campo Año del Expediente es obligatorio y debe tener 4 dígitos.');
+        return;
+      }
       if (!cleanNroDigits) {
         setFormError('El campo Expediente es obligatorio y debe contener solo números.');
         return;
@@ -526,33 +550,53 @@ export const ExpedienteFormModal: React.FC<ExpedienteFormModalProps> = ({
         setFormError('Debe seleccionar el Tipo de Requerimiento.');
         return;
       }
-    }
+      if (wasOriginallyFaltaOficio) {
+        const cleanOficioOrig = String(oficioOrigen ?? '').trim();
+        if (!cleanOficioOrig || cleanOficioOrig.toUpperCase() === 'S/N') {
+          setFormError('Al registrar el oficio debe completar el campo Oficio de Origen.');
+          return;
+        }
+        if (!String(tipoOficio ?? '').trim() || tipoOficio === 'Sin Oficio / Preliminar') {
+          setFormError('Al registrar el oficio debe seleccionar el Tipo de Oficio.');
+          return;
+        }
+        if (String(anioOficio ?? '').replace(/\D/g, '').length !== 4) {
+          setFormError('Al registrar el oficio debe completar el Año del Oficio (4 dígitos).');
+          return;
+        }
+        const cleanJuz = String(juzgado ?? '').trim();
+        if (!cleanJuz || cleanJuz.toLowerCase().includes('a determinar por oficio')) {
+          setFormError('Al registrar el oficio debe seleccionar el Juzgado Interviniente.');
+          return;
+        }
+      }
 
-    if (hasDependencia && !String(dependenciaSolicitante ?? '').trim()) {
-      setFormError('Habilitó el check de Dependencia: ingrese o seleccione la dependencia correspondiente.');
-      return;
-    }
-
-    // Validation for PPI (soporta múltiples efectivos)
-    if (isPPI) {
-      if (ppiList.length === 0) {
-        setFormError('Para causas con Personal Policial Involucrado, debe cargar al menos un efectivo.');
+      if (hasDependencia && !String(dependenciaSolicitante ?? '').trim()) {
+        setFormError('Ingrese o seleccione la Dependencia correspondiente.');
         return;
       }
-      for (let idx = 0; idx < ppiList.length; idx++) {
-        const entry = ppiList[idx];
-        const label = ppiList.length > 1 ? ` (Efectivo N° ${idx + 1})` : '';
-        if (!String(entry.jerarquia ?? '').trim()) {
-          setFormError(`Para causas con Personal Policial Involucrado, debe ingresar la Jerarquía del efectivo${label}.`);
+
+      // Validation for PPI (soporta múltiples efectivos)
+      if (isPPI) {
+        if (ppiList.length === 0) {
+          setFormError('Para causas con Personal Policial Involucrado, debe cargar al menos un efectivo.');
           return;
         }
-        if (!String(entry.plaza ?? '').trim()) {
-          setFormError(`Para causas con Personal Policial Involucrado, debe ingresar la Plaza policial o Legajo del efectivo${label}.`);
-          return;
-        }
-        if (!String(entry.apellidoNombre ?? '').trim()) {
-          setFormError(`Para causas con Personal Policial Involucrado, debe ingresar el Apellido y Nombre del efectivo${label}.`);
-          return;
+        for (let idx = 0; idx < ppiList.length; idx++) {
+          const entry = ppiList[idx];
+          const label = ppiList.length > 1 ? ` (Efectivo N° ${idx + 1})` : '';
+          if (!String(entry.jerarquia ?? '').trim()) {
+            setFormError(`Para causas con Personal Policial Involucrado, debe ingresar la Jerarquía del efectivo${label}.`);
+            return;
+          }
+          if (!String(entry.plaza ?? '').trim()) {
+            setFormError(`Para causas con Personal Policial Involucrado, debe ingresar la Plaza policial o Legajo del efectivo${label}.`);
+            return;
+          }
+          if (!String(entry.apellidoNombre ?? '').trim()) {
+            setFormError(`Para causas con Personal Policial Involucrado, debe ingresar el Apellido y Nombre del efectivo${label}.`);
+            return;
+          }
         }
       }
     }
@@ -582,14 +626,17 @@ export const ExpedienteFormModal: React.FC<ExpedienteFormModalProps> = ({
         estado = 'Iniciado';
       }
 
-      const assignedNumber =
-        cleanNroDigits || getNextExpedienteNumericNumber(existingExpedientes, cleanAnioDigits);
+      const assignedNumber = isFaltaOficio
+        ? ''
+        : cleanNroDigits || getNextExpedienteNumericNumber(existingExpedientes, cleanAnioDigits);
       const resolvedFechaIngreso = String(fechaExpediente ?? '').trim() || new Date().toLocaleDateString('es-AR');
       const resolvedPlazoDias = Math.max(1, Number(defaultDiasInforme) || 10);
       const resolvedVencimiento = addDaysToDdmmyyyy(resolvedFechaIngreso, resolvedPlazoDias);
-      const resolvedDependenciaSol = hasDependencia ? String(dependenciaSolicitante ?? '').trim() : '';
+      const effectiveHasDep = isFaltaOficio || hasDependencia;
+      const resolvedDependenciaSol = effectiveHasDep ? String(dependenciaSolicitante ?? '').trim() : '';
 
-      const cleanedPpiList: PersonalPolicialInvolucrado[] = isPPI
+      const effectiveIsPPI = !isFaltaOficio && isPPI;
+      const cleanedPpiList: PersonalPolicialInvolucrado[] = effectiveIsPPI
         ? ppiList.map((entry) => ({
             id: entry.id,
             jerarquia: String(entry.jerarquia ?? '').trim(),
@@ -604,33 +651,34 @@ export const ExpedienteFormModal: React.FC<ExpedienteFormModalProps> = ({
       const customFields: ExpedienteCustomFields = {
         personalACargo: String(personalACargo ?? '').trim(),
         isFaltaOficio,
-        oficioOrigen: isFaltaOficio ? (String(oficioOrigen ?? '').trim() || 'S/N') : String(oficioOrigen ?? '').trim(),
-        anioOficio: String(anioOficio ?? '').trim(),
-        letrasOficio: String(letrasOficio ?? '').trim(),
-        hasDependencia,
+        oficioOrigen: isFaltaOficio ? '' : String(oficioOrigen ?? '').trim(),
+        anioOficio: isFaltaOficio ? '' : String(anioOficio ?? '').trim(),
+        letrasOficio: isFaltaOficio ? '' : String(letrasOficio ?? '').trim(),
+        hasDependencia: effectiveHasDep,
         dependenciaSolicitante: resolvedDependenciaSol || undefined,
         resumen: String(resumen ?? '').trim(),
-        isPPI,
-        ppiJerarquia: isPPI && firstPpi ? firstPpi.jerarquia : undefined,
-        ppiPlaza: isPPI && firstPpi ? firstPpi.plaza : undefined,
-        ppiApellidoNombre: isPPI && firstPpi ? firstPpi.apellidoNombre : undefined,
-        ppiDni: isPPI && firstPpi ? firstPpi.dni : undefined,
-        ppiDetalles: isPPI && firstPpi ? firstPpi.observaciones : undefined,
-        personalPolicialInvolucrado: isPPI ? cleanedPpiList : undefined,
+        isPPI: effectiveIsPPI,
+        ppiJerarquia: effectiveIsPPI && firstPpi ? firstPpi.jerarquia : undefined,
+        ppiPlaza: effectiveIsPPI && firstPpi ? firstPpi.plaza : undefined,
+        ppiApellidoNombre: effectiveIsPPI && firstPpi ? firstPpi.apellidoNombre : undefined,
+        ppiDni: effectiveIsPPI && firstPpi ? firstPpi.dni : undefined,
+        ppiDetalles: effectiveIsPPI && firstPpi ? firstPpi.observaciones : undefined,
+        personalPolicialInvolucrado: effectiveIsPPI ? cleanedPpiList : undefined,
         seHizoTareaRealizada: preserved.seHizoTareaRealizada,
         resumenTareaRealizada: preserved.resumenTareaRealizada,
-        imagenOficioUri,
-        archivoOficioNombre: imagenOficioUri ? archivoOficioNombre : undefined,
-        archivoOficioMime: imagenOficioUri ? archivoOficioMime : undefined,
-        imagenReciboUri,
-        archivoReciboNombre: imagenReciboUri ? archivoReciboNombre : undefined,
-        archivoReciboMime: imagenReciboUri ? archivoReciboMime : undefined,
+        imagenOficioUri: isFaltaOficio ? '' : imagenOficioUri,
+        archivoOficioNombre: !isFaltaOficio && imagenOficioUri ? archivoOficioNombre : undefined,
+        archivoOficioMime: !isFaltaOficio && imagenOficioUri ? archivoOficioMime : undefined,
+        imagenReciboUri: isFaltaOficio ? '' : imagenReciboUri,
+        archivoReciboNombre: !isFaltaOficio && imagenReciboUri ? archivoReciboNombre : undefined,
+        archivoReciboMime: !isFaltaOficio && imagenReciboUri ? archivoReciboMime : undefined,
         condicionElevacion: preserved.condicionElevacion || 'No entregado',
         horaElevacion: isElevado ? preserved.horaElevacion : undefined,
         personalRecibeAjeno: isElevado ? preserved.personalRecibeAjeno : undefined,
         resguardoFilmico: effectiveTipoReq.toLowerCase().includes('film'),
         fechaPericia: preserved.fechaPericia,
         fechaRecepcionElementos: preserved.fechaRecepcionElementos,
+        fechaRealizacion: isFaltaOficio ? resolvedFechaIngreso : preserved.fechaRealizacion,
         modalidadRecepcionElementos: preserved.modalidadRecepcionElementos,
         fechaRetiroElementos: preserved.fechaRetiroElementos,
         retiroLugar: preserved.retiroLugar,
@@ -640,8 +688,9 @@ export const ExpedienteFormModal: React.FC<ExpedienteFormModalProps> = ({
         personalDiligenciamiento: preserved.personalDiligenciamiento
       };
 
-      const finalCaratula =
-        String(resumen ?? '').trim() || `Expte. N° ${assignedNumber}/${cleanAnioDigits} - ${effectiveTipoReq}`;
+      const finalCaratula = isFaltaOficio
+        ? String(resumen ?? '').trim()
+        : String(resumen ?? '').trim() || `Expte. N° ${assignedNumber}/${cleanAnioDigits} - ${effectiveTipoReq}`;
 
       const expedienteData: Expediente = {
         id: initialData?.id,
@@ -649,23 +698,23 @@ export const ExpedienteFormModal: React.FC<ExpedienteFormModalProps> = ({
         nroExpediente: assignedNumber,
         caratula: finalCaratula,
         juzgado: isFaltaOficio
-          ? (juzgado || 'A determinar por oficio')
+          ? ''
           : (juzgado || 'Juzgado de Instrucción y Correccional en Turno'),
         dependencia: 'División Informática Forense',
         dependenciaSolicitante: resolvedDependenciaSol,
-        tipoOficio: effectiveTipoOficio || (isFaltaOficio ? 'Sin Oficio / Preliminar' : 'Oficio J'),
+        tipoOficio: isFaltaOficio ? '' : (effectiveTipoOficio || 'Oficio J'),
         tipoRequerimiento: effectiveTipoReq || 'Pericia Informática',
         fechaIngreso: resolvedFechaIngreso,
         fechaVencimiento: resolvedVencimiento,
         plazoDias: resolvedPlazoDias,
         personalAsignado: String(personalACargo ?? '').trim() || 'Personal de Turno',
         estado,
-        prioridad,
+        prioridad: isFaltaOficio ? 'Normal' : prioridad,
         fechaElevacion: isElevado ? (preserved.fechaElevacion || '') : '',
         horaElevacion: isElevado ? (preserved.horaElevacion || '') : '',
         nroNotaElevacion: preserved.nroNotaElevacion || '',
         personalRecibeAjeno: isElevado ? (preserved.personalRecibeAjeno || '') : '',
-        observaciones: String(observaciones ?? '').trim(),
+        observaciones: isFaltaOficio ? '' : String(observaciones ?? '').trim(),
         customFieldsJson: JSON.stringify(customFields),
         delegacionId: initialData?.delegacionId || delegacionId || 1
       };
@@ -775,8 +824,31 @@ export const ExpedienteFormModal: React.FC<ExpedienteFormModalProps> = ({
                   onChange={(e) => {
                     const checked = e.target.checked;
                     setIsFaltaOficio(checked);
-                    if (checked && !personalACargo.trim() && personalList.length === 0) {
-                      setPersonalACargo('Personal de Turno');
+                    if (checked) {
+                      setHasDependencia(true);
+                      if (!initialData?.id) {
+                        setNroExpediente('');
+                      }
+                    } else {
+                      const targetYear = anio || new Date().getFullYear().toString();
+                      if (!String(nroExpediente ?? '').replace(/\D/g, '')) {
+                        setNroExpediente(getNextExpedienteNumericNumber(existingExpedientes, targetYear));
+                      }
+                      if (wasOriginallyFaltaOficio) {
+                        if (!preservedActionFieldsRef.current.fechaRealizacion && fechaExpediente.trim()) {
+                          preservedActionFieldsRef.current.fechaRealizacion = fechaExpediente.trim();
+                        }
+                        if (fechaExpediente.trim() === (preservedActionFieldsRef.current.fechaRealizacion || '')) {
+                          setFechaExpediente('');
+                        }
+                        if (oficioOrigen.trim().toUpperCase() === 'S/N') setOficioOrigen('');
+                        if (!tipoOficio || tipoOficio === 'Sin Oficio / Preliminar') {
+                          setTipoOficio(oficios[0] || 'Oficio J');
+                        }
+                        if (juzgado.toLowerCase().includes('a determinar por oficio')) setJuzgado('');
+                      } else if (!tipoOficio) {
+                        setTipoOficio(oficios[0] || 'Oficio J');
+                      }
                     }
                   }}
                   className="rounded border-amber-400 text-amber-600 focus:ring-amber-500 w-4 h-4"
@@ -787,12 +859,43 @@ export const ExpedienteFormModal: React.FC<ExpedienteFormModalProps> = ({
                   </span>
                   <span className="text-[11px] text-amber-700 dark:text-amber-300">
                     {isFaltaOficio
-                      ? 'Mismos campos habilitados; N° de Expediente correlativo y Juzgado provisorios hasta recepcionar el oficio.'
+                      ? 'El N° de expediente y los datos del oficio se generarán al recibir el oficio.'
                       : 'Marcar si la labor pericial o resguardo se inició antes de la llegada del oficio formal.'}
                   </span>
                 </div>
               </label>
             </div>
+
+            {wasOriginallyFaltaOficio && !isFaltaOficio && (() => {
+              const missingWhenOficio: string[] = [];
+              if (!String(nroExpediente ?? '').replace(/\D/g, '')) missingWhenOficio.push('N° Expediente');
+              if (!String(fechaExpediente ?? '').trim()) missingWhenOficio.push('Fecha de Expediente');
+              if (!String(oficioOrigen ?? '').trim() || oficioOrigen.trim().toUpperCase() === 'S/N') missingWhenOficio.push('Oficio de Origen');
+              if (!String(tipoOficio ?? '').trim() || tipoOficio === 'Sin Oficio / Preliminar') missingWhenOficio.push('Tipo de Oficio');
+              if (String(anioOficio ?? '').replace(/\D/g, '').length !== 4) missingWhenOficio.push('Año del Oficio');
+              if (!String(juzgado ?? '').trim() || juzgado.toLowerCase().includes('a determinar por oficio')) missingWhenOficio.push('Juzgado Interviniente');
+              if (!imagenOficioUri) missingWhenOficio.push('Archivo del Oficio');
+
+              return (
+                <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 text-xs space-y-1.5">
+                  <div className="font-bold text-amber-900 dark:text-amber-200 flex items-center gap-1.5">
+                    <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+                    <span>
+                      Registrando Oficio en causa preliminar — Complete los datos faltantes marcados abajo
+                    </span>
+                  </div>
+                  {missingWhenOficio.length > 0 ? (
+                    <div className="text-[11px] text-amber-800 dark:text-amber-300">
+                      Datos faltantes: <strong>{missingWhenOficio.join(' · ')}</strong>
+                    </div>
+                  ) : (
+                    <div className="text-[11px] text-emerald-700 dark:text-emerald-300 font-semibold">
+                      Todos los datos del oficio están completos. Al guardar dejará de estar en Causas sin Oficio.
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
 
             {/* SECCIÓN 1: Responsable & Tipo de Requerimiento */}
             <div className="space-y-3">
@@ -901,13 +1004,79 @@ export const ExpedienteFormModal: React.FC<ExpedienteFormModalProps> = ({
               )}
             </div>
 
+            {/* Modo SIN OFICIO: Únicamente los 5 campos requeridos */}
+            {isFaltaOficio ? (
+              <div className="space-y-4 pt-2 border-t border-slate-200 dark:border-slate-800">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                      Dependencia <span className="text-rose-500 font-bold">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      list="dependencia-solicitante-list"
+                      required
+                      value={dependenciaSolicitante}
+                      onChange={(e) => setDependenciaSolicitante(e.target.value)}
+                      placeholder="Comisaría, Subcomisaría o Dependencia..."
+                      className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                    />
+                    <datalist id="dependencia-solicitante-list">
+                      {dependenciasCatalog.map((d, i) => (
+                        <option key={i} value={d} />
+                      ))}
+                    </datalist>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                      Fecha de Realización <span className="text-rose-500 font-bold">*</span>
+                    </label>
+                    <div className="flex gap-1.5">
+                      <input
+                        type="text"
+                        value={fechaExpediente}
+                        onChange={(e) => setFechaExpediente(e.target.value)}
+                        placeholder="DD/MM/AAAA"
+                        required
+                        className="flex-1 min-w-0 px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-mono tabular-nums"
+                      />
+                      <input
+                        type="date"
+                        value={ddmmyyyyToIso(fechaExpediente)}
+                        onChange={(e) => {
+                          if (e.target.value) setFechaExpediente(isoToDdmmyyyy(e.target.value));
+                        }}
+                        title="Seleccionar en calendario"
+                        className="w-9 px-1 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white shrink-0"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    Resumen <span className="text-rose-500 font-bold">*</span>
+                  </label>
+                  <textarea
+                    value={resumen}
+                    onChange={(e) => setResumen(e.target.value)}
+                    required
+                    rows={3}
+                    placeholder="Detalle del procedimiento o actuación preliminar sin oficio..."
+                    className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                  />
+                </div>
+              </div>
+            ) : (
+              <>
             {/* SECCIÓN 2: Datos relacionados al Expediente */}
             <div className="space-y-3 pt-3 border-t border-slate-200 dark:border-slate-800">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-slate-700 dark:text-slate-200 uppercase tracking-wider">
                   Datos relacionados al Expediente
                 </span>
-                {!initialData?.id && (
+                {(!initialData?.id || wasOriginallyFaltaOficio) && (
                   <span className="text-[10px] text-blue-600 dark:text-blue-400 font-mono font-bold bg-blue-50 dark:bg-blue-950/60 px-2 py-0.5 rounded">
                     Numeración correlativa automática
                   </span>
@@ -917,7 +1086,7 @@ export const ExpedienteFormModal: React.FC<ExpedienteFormModalProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Expediente {!isFaltaOficio && <span className="text-rose-500 font-bold">*</span>}
+                    Expediente <span className="text-rose-500 font-bold">*</span>
                   </label>
                   <input
                     type="text"
@@ -926,7 +1095,7 @@ export const ExpedienteFormModal: React.FC<ExpedienteFormModalProps> = ({
                     value={nroExpediente}
                     onChange={(e) => setNroExpediente(e.target.value.replace(/\D/g, ''))}
                     placeholder="ej. 121"
-                    required={!isFaltaOficio}
+                    required
                     className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-mono tabular-nums"
                   />
                 </div>
@@ -949,7 +1118,13 @@ export const ExpedienteFormModal: React.FC<ExpedienteFormModalProps> = ({
 
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Fecha de Expediente {isFaltaOficio && <span className="text-rose-500 font-bold">*</span>}
+                    Fecha de Expediente{' '}
+                    <span className="text-rose-500 font-bold">*</span>
+                    {wasOriginallyFaltaOficio && !String(fechaExpediente ?? '').trim() && (
+                      <span className="ml-1.5 text-[10px] font-bold text-amber-700 dark:text-amber-300">
+                        (Faltante)
+                      </span>
+                    )}
                   </label>
                   <div className="flex gap-1.5">
                     <input
@@ -957,8 +1132,12 @@ export const ExpedienteFormModal: React.FC<ExpedienteFormModalProps> = ({
                       value={fechaExpediente}
                       onChange={(e) => setFechaExpediente(e.target.value)}
                       placeholder="DD/MM/AAAA"
-                      required={isFaltaOficio}
-                      className="flex-1 min-w-0 px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-mono tabular-nums"
+                      required
+                      className={`flex-1 min-w-0 px-3 py-2 text-sm rounded-lg border bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-mono tabular-nums ${
+                        wasOriginallyFaltaOficio && !String(fechaExpediente ?? '').trim()
+                          ? 'border-amber-500 ring-1 ring-amber-400/50'
+                          : 'border-slate-300 dark:border-slate-700'
+                      }`}
                     />
                     <input
                       type="date"
@@ -998,14 +1177,26 @@ export const ExpedienteFormModal: React.FC<ExpedienteFormModalProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Oficio de Origen
+                    Oficio de Origen{' '}
+                    {wasOriginallyFaltaOficio && !isFaltaOficio && (
+                      <span className="text-rose-500 font-bold">*</span>
+                    )}
+                    {wasOriginallyFaltaOficio && !isFaltaOficio && (!String(oficioOrigen ?? '').trim() || oficioOrigen.trim().toUpperCase() === 'S/N') && (
+                      <span className="ml-1.5 text-[10px] font-bold text-amber-700 dark:text-amber-300">
+                        (Faltante)
+                      </span>
+                    )}
                   </label>
                   <input
                     type="text"
                     value={oficioOrigen}
                     onChange={(e) => setOficioOrigen(e.target.value)}
                     placeholder="ej. OF-340/26"
-                    className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-mono"
+                    className={`w-full px-3 py-2 text-sm rounded-lg border bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-mono ${
+                      wasOriginallyFaltaOficio && !isFaltaOficio && (!String(oficioOrigen ?? '').trim() || oficioOrigen.trim().toUpperCase() === 'S/N')
+                        ? 'border-amber-500 ring-1 ring-amber-400/50'
+                        : 'border-slate-300 dark:border-slate-700'
+                    }`}
                   />
                 </div>
 
@@ -1097,29 +1288,42 @@ export const ExpedienteFormModal: React.FC<ExpedienteFormModalProps> = ({
 
               {/* Dependencia + Juzgado Interviniente */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/40 space-y-2">
+                <div
+                  className={`p-3 rounded-xl border space-y-2 ${
+                    isFaltaOficio && !String(dependenciaSolicitante ?? '').trim()
+                      ? 'border-amber-400 bg-amber-50/50 dark:border-amber-700 dark:bg-amber-950/20'
+                      : 'border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/40'
+                  }`}
+                >
                   <label className="flex items-center gap-2 cursor-pointer select-none">
                     <input
                       type="checkbox"
-                      checked={hasDependencia}
+                      checked={isFaltaOficio || hasDependencia}
+                      disabled={isFaltaOficio}
                       onChange={(e) => {
+                        if (isFaltaOficio) return;
                         const checked = e.target.checked;
                         setHasDependencia(checked);
                         if (!checked) setDependenciaSolicitante('');
                       }}
-                      className="rounded border-slate-400 text-blue-600 focus:ring-blue-500 w-4 h-4"
+                      className="rounded border-slate-400 text-blue-600 focus:ring-blue-500 w-4 h-4 disabled:opacity-80"
                     />
                     <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
-                      Dependencia
+                      Dependencia {isFaltaOficio && <span className="text-rose-500 font-bold">*</span>}
                     </span>
                   </label>
                   <input
                     type="text"
                     list="dependencia-solicitante-list"
-                    disabled={!hasDependencia}
+                    disabled={!isFaltaOficio && !hasDependencia}
+                    required={isFaltaOficio}
                     value={dependenciaSolicitante}
                     onChange={(e) => setDependenciaSolicitante(e.target.value)}
-                    placeholder={hasDependencia ? 'Comisaría, Subcomisaría o Dependencia...' : 'Marque el check para habilitar'}
+                    placeholder={
+                      isFaltaOficio || hasDependencia
+                        ? 'Comisaría, Subcomisaría o Dependencia...'
+                        : 'Marque el check para habilitar'
+                    }
                     className="w-full px-3 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white disabled:opacity-50 disabled:cursor-not-allowed"
                   />
                   <datalist id="dependencia-solicitante-list">
@@ -1131,12 +1335,24 @@ export const ExpedienteFormModal: React.FC<ExpedienteFormModalProps> = ({
 
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Juzgado Interviniente
+                    Juzgado Interviniente{' '}
+                    {wasOriginallyFaltaOficio && !isFaltaOficio && (
+                      <span className="text-rose-500 font-bold">*</span>
+                    )}
+                    {wasOriginallyFaltaOficio && !isFaltaOficio && (!String(juzgado ?? '').trim() || juzgado.toLowerCase().includes('a determinar por oficio')) && (
+                      <span className="ml-1.5 text-[10px] font-bold text-amber-700 dark:text-amber-300">
+                        (Faltante)
+                      </span>
+                    )}
                   </label>
                   <select
                     value={juzgado}
                     onChange={(e) => setJuzgado(e.target.value)}
-                    className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
+                    className={`w-full px-3 py-2 text-sm rounded-lg border bg-white dark:bg-slate-800 text-slate-900 dark:text-white ${
+                      wasOriginallyFaltaOficio && !isFaltaOficio && (!String(juzgado ?? '').trim() || juzgado.toLowerCase().includes('a determinar por oficio'))
+                        ? 'border-amber-500 ring-1 ring-amber-400/50'
+                        : 'border-slate-300 dark:border-slate-700'
+                    }`}
                   >
                     <option value="">{isFaltaOficio ? 'A determinar por oficio...' : 'Seleccione Juzgado Interviniente...'}</option>
                     {juzgados.map((j, i) => (
@@ -1151,7 +1367,7 @@ export const ExpedienteFormModal: React.FC<ExpedienteFormModalProps> = ({
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  Resumen Expediente {isFaltaOficio && <span className="text-rose-500 font-bold">*</span>}
+                  {isFaltaOficio ? 'Resumen' : 'Resumen Expediente'} {isFaltaOficio && <span className="text-rose-500 font-bold">*</span>}
                 </label>
                 <textarea
                   value={resumen}
@@ -1444,6 +1660,8 @@ export const ExpedienteFormModal: React.FC<ExpedienteFormModalProps> = ({
                 </div>
               </div>
             </div>
+              </>
+            )}
 
             {formError && (
               <div

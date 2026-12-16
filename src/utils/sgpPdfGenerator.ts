@@ -1375,7 +1375,9 @@ export function generateExpedienteCasoReportDoc(
   }
 
   const nroLabel = custom.isFaltaOficio
-    ? `SIN OFICIO (FO-${safeText(expediente.nroExpediente, 'S/N')})`
+    ? expediente.nroExpediente
+      ? `SIN OFICIO (FO-${expediente.nroExpediente})`
+      : 'SIN OFICIO (Preliminar)'
     : `N° ${safeText(expediente.nroExpediente, 'S/N')}/${safeText(expediente.anio, '-')}`;
 
   const oficioText = custom.isFaltaOficio

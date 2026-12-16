@@ -21,7 +21,8 @@ import {
   Folder,
   FolderOpen,
   GripVertical,
-  History
+  History,
+  AlertTriangle
 } from 'lucide-react';
 import { InstitutionalConfig, SisPolUser, SisPolDelegacion, NavModuleItem } from '../../types/sgp';
 import { DEFAULT_NAV_MODULES, ensureBuiltInModules } from '../settings/ModuleOrderManagerModal';
@@ -40,6 +41,7 @@ interface SidebarProps {
   onOpenModuleAdmin?: () => void;
   counts: {
     expedientes: number;
+    sin_oficio?: number;
     elementos?: number;
     tareas?: number;
     ppi?: number;
@@ -52,6 +54,7 @@ const ICON_MAP: Record<string, React.FC<{ className?: string }>> = {
   dashboard: BarChart3,
   tareas: ClipboardCheck,
   expedientes: FileText,
+  sin_oficio: AlertTriangle,
   elementos: Cpu,
   calendario: Calendar,
   numerario: Hash,
@@ -128,6 +131,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     switch (id) {
       case 'tareas': return counts.tareas ?? null;
       case 'expedientes': return counts.expedientes;
+      case 'sin_oficio': return counts.sin_oficio ?? null;
       case 'elementos': return counts.elementos ?? null;
       case 'numerario': return counts.numerario ?? null;
       case 'ppi': return counts.ppi ?? null;
