@@ -361,6 +361,7 @@ export interface DynamicCatalog {
     | 'Juzgado'
     | 'Requerimiento'
     | 'Oficio'
+    | 'Dependencia'
     | 'Jerarquias'
     | 'Tarea Realizada'
     | 'ElementoTipo'

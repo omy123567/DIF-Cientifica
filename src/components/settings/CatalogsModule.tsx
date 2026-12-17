@@ -29,6 +29,7 @@ interface CatalogsModuleProps {
 
 const REQUIRED_CATEGORIES: { id: string; label: string }[] = [
   { id: 'Juzgado', label: 'Juzgados / Fiscalías' },
+  { id: 'Dependencia', label: 'Dependencias' },
   { id: 'Requerimiento', label: 'Requerimientos' },
   { id: 'Oficio', label: 'Tipos de Oficio' },
   { id: 'Jerarquias', label: 'Jerarquías Policiales' },
@@ -65,6 +66,8 @@ export const CatalogsModule: React.FC<CatalogsModuleProps> = ({
   const [isSavingPlazo, setIsSavingPlazo] = useState(false);
   const [plazoSavedMsg, setPlazoSavedMsg] = useState<string | null>(null);
   const [plazoErrorMsg, setPlazoErrorMsg] = useState<string | null>(null);
+  const [catalogErrorMsg, setCatalogErrorMsg] = useState<string | null>(null);
+  const [catalogSuccessMsg, setCatalogSuccessMsg] = useState<string | null>(null);
 
   useEffect(() => {
     setDiasParaInforme(institutionalConfig.diasParaInforme ?? 10);
@@ -88,28 +91,46 @@ export const CatalogsModule: React.FC<CatalogsModuleProps> = ({
   const handleAddItem = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!perms.canCreate) return;
-    if (!newValue.trim()) return;
+    setCatalogErrorMsg(null);
+    setCatalogSuccessMsg(null);
+
+    const cleanVal = newValue.trim().replace(/\s+/g, ' ');
+    if (!cleanVal) return;
+
+    const normalizedVal = cleanVal.toLowerCase();
+    const duplicateItem = allCategoryItems.find(
+      (c) => String(c.value ?? '').trim().replace(/\s+/g, ' ').toLowerCase() === normalizedVal
+    );
+    if (duplicateItem) {
+      setCatalogErrorMsg(
+        `No se puede agregar: "${duplicateItem.value}" ya se encuentra cargada en ${activeCategoryLabel} (validación sin distinción de mayúsculas/minúsculas).`
+      );
+      return;
+    }
 
     try {
       await sgpManager.addDynamicCatalog({
         category: activeCategory,
-        value: newValue.trim()
+        value: cleanVal
       });
       setNewValue('');
+      setCatalogSuccessMsg(`Opción "${cleanVal}" agregada a ${activeCategoryLabel}.`);
+      setTimeout(() => setCatalogSuccessMsg(null), 3500);
       await onRefresh();
     } catch (err: any) {
-      setPlazoErrorMsg(err?.message || 'No se pudo agregar la opción al catálogo.');
+      setCatalogErrorMsg(err?.message || 'No se pudo agregar la opción al catálogo.');
     }
   };
 
   const handleDeleteItem = async (id?: number) => {
     if (!perms.canDelete) return;
     if (!id) return;
+    setCatalogErrorMsg(null);
     try {
       await sgpManager.deleteDynamicCatalog(id);
       await onRefresh();
     } catch (err: any) {
-      setPlazoErrorMsg(err?.message || 'No se pudo eliminar la opción del catálogo.');
+      setCatalogErrorMsg(err?.message || 'No se pudo eliminar la opción del catálogo.');
     }
   };
 
@@ -400,21 +421,38 @@ export const CatalogsModule: React.FC<CatalogsModuleProps> = ({
 
             {/* Add item input */}
             {perms.canCreate && (
-              <form onSubmit={handleAddItem} className="flex gap-2">
-                <input
-                  type="text"
-                  value={newValue}
-                  onChange={(e) => setNewValue(e.target.value)}
-                  placeholder={`Agregar nuevo elemento al catálogo "${activeCategoryLabel}"...`}
-                  className="flex-1 px-4 py-2.5 text-xs rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
-                />
-                <button
-                  type="submit"
-                  className="flex items-center gap-1.5 px-5 py-2.5 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-xs transition-colors shrink-0"
-                >
-                  <Plus className="w-4 h-4" />
-                  <span>Añadir a Catálogo</span>
-                </button>
+              <form onSubmit={handleAddItem} className="space-y-2">
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={newValue}
+                    onChange={(e) => {
+                      setNewValue(e.target.value);
+                      if (catalogErrorMsg) setCatalogErrorMsg(null);
+                    }}
+                    placeholder={`Agregar nuevo elemento al catálogo "${activeCategoryLabel}"...`}
+                    className="flex-1 px-4 py-2.5 text-xs rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                  <button
+                    type="submit"
+                    className="flex items-center gap-1.5 px-5 py-2.5 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-xs transition-colors shrink-0"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>Añadir a Catálogo</span>
+                  </button>
+                </div>
+                {catalogErrorMsg && (
+                  <div className="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-xs text-rose-700 dark:text-rose-300 flex items-center gap-2 font-semibold">
+                    <AlertTriangle className="w-4 h-4 shrink-0" />
+                    <span>{catalogErrorMsg}</span>
+                  </div>
+                )}
+                {catalogSuccessMsg && (
+                  <div className="p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-xs text-emerald-700 dark:text-emerald-300 flex items-center gap-2 font-semibold">
+                    <CheckCircle2 className="w-4 h-4 shrink-0" />
+                    <span>{catalogSuccessMsg}</span>
+                  </div>
+                )}
               </form>
             )}
 

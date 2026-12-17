@@ -78,6 +78,10 @@ export const RecepcionarOficioModal: React.FC<RecepcionarOficioModalProps> = ({
   const [localAddedOficios, setLocalAddedOficios] = useState<string[]>([]);
   const [juzgado, setJuzgado] = useState('');
   const [dependencia, setDependencia] = useState('');
+  const [showAddDependencia, setShowAddDependencia] = useState(false);
+  const [newDependenciaInput, setNewDependenciaInput] = useState('');
+  const [dependenciaAddError, setDependenciaAddError] = useState<string | null>(null);
+  const [localAddedDependencias, setLocalAddedDependencias] = useState<string[]>([]);
   const [resumen, setResumen] = useState('');
   const [observaciones, setObservaciones] = useState('');
   const [imagenOficioUri, setImagenOficioUri] = useState<string>('');
@@ -122,6 +126,26 @@ export const RecepcionarOficioModal: React.FC<RecepcionarOficioModalProps> = ({
     return ordered;
   }, [catalogs, localAddedOficios, tipoOficio]);
 
+  const dependencias = useMemo(() => {
+    const combined = [...dependenciasCatalog, ...localAddedDependencias];
+    const seen = new Set<string>();
+    const ordered: string[] = [];
+    for (const item of combined) {
+      const clean = String(item ?? '').trim().replace(/\s+/g, ' ');
+      if (!clean) continue;
+      const norm = clean.toLowerCase();
+      if (!seen.has(norm)) {
+        seen.add(norm);
+        ordered.push(clean);
+      }
+    }
+    const curr = String(dependencia ?? '').trim().replace(/\s+/g, ' ');
+    if (curr && !seen.has(curr.toLowerCase())) {
+      ordered.push(curr);
+    }
+    return ordered.sort((a, b) => a.localeCompare(b, 'es'));
+  }, [dependenciasCatalog, localAddedDependencias, dependencia]);
+
   const parsedCustom = useMemo<ExpedienteCustomFields>(() => {
     if (!expediente?.customFieldsJson) return {};
     try {
@@ -137,6 +161,9 @@ export const RecepcionarOficioModal: React.FC<RecepcionarOficioModalProps> = ({
     setSaving(false);
     setShowAddOficio(false);
     setNewOficioInput('');
+    setShowAddDependencia(false);
+    setNewDependenciaInput('');
+    setDependenciaAddError(null);
 
     const currentYear = new Date().getFullYear().toString();
     const targetYear = String(expediente.anio || currentYear);
@@ -638,31 +665,101 @@ export const RecepcionarOficioModal: React.FC<RecepcionarOficioModalProps> = ({
               </select>
             </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                Dependencia <span className="text-rose-500 font-bold">*</span>
-                {!dependencia.trim() && (
-                  <span className="ml-1.5 text-[10px] font-bold text-amber-600 dark:text-amber-400">(Faltante)</span>
-                )}
-              </label>
-              <input
-                type="text"
-                list="recepcionar-dependencias-list"
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between mb-1">
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Dependencia <span className="text-rose-500 font-bold">*</span>
+                  {!dependencia.trim() && (
+                    <span className="ml-1.5 text-[10px] font-bold text-amber-600 dark:text-amber-400">(Faltante)</span>
+                  )}
+                </label>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowAddDependencia((v) => !v);
+                    setNewDependenciaInput('');
+                    setDependenciaAddError(null);
+                  }}
+                  className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-600 dark:text-blue-400 hover:underline"
+                >
+                  <Plus className="w-3 h-3" />
+                  <span>{showAddDependencia ? 'Cerrar' : 'Agregar otra'}</span>
+                </button>
+              </div>
+              <select
                 value={dependencia}
-                onChange={(e) => setDependencia(e.target.value)}
-                placeholder="Comisaría o Dependencia..."
+                onChange={(e) => {
+                  if (e.target.value === '__ADD_NEW__') {
+                    setShowAddDependencia(true);
+                    setNewDependenciaInput('');
+                    setDependenciaAddError(null);
+                  } else {
+                    setShowAddDependencia(false);
+                    setDependencia(e.target.value);
+                  }
+                }}
                 required
                 className={`w-full px-3 py-2 text-xs rounded-lg border bg-white dark:bg-slate-800 text-slate-900 dark:text-white ${
                   !dependencia.trim()
                     ? 'border-amber-500 ring-1 ring-amber-400/50'
                     : 'border-slate-300 dark:border-slate-700'
                 }`}
-              />
-              <datalist id="recepcionar-dependencias-list">
-                {dependenciasCatalog.map((d, i) => (
-                  <option key={i} value={d} />
+              >
+                <option value="">Seleccione Dependencia...</option>
+                {dependencias.map((d, i) => (
+                  <option key={i} value={d}>{d}</option>
                 ))}
-              </datalist>
+                <option value="__ADD_NEW__">+ Agregar nueva Dependencia...</option>
+              </select>
+              {showAddDependencia && (
+                <div className="space-y-1.5 p-2 rounded-lg bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-900/60">
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="text"
+                      value={newDependenciaInput}
+                      onChange={(e) => {
+                        setNewDependenciaInput(e.target.value);
+                        if (dependenciaAddError) setDependenciaAddError(null);
+                      }}
+                      placeholder="Nueva Dependencia / Comisaría..."
+                      className="flex-1 min-w-0 px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                    />
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        setDependenciaAddError(null);
+                        const clean = newDependenciaInput.trim().replace(/\s+/g, ' ');
+                        if (!clean) return;
+                        const norm = clean.toLowerCase();
+                        const existing = dependencias.find((d) => d.trim().replace(/\s+/g, ' ').toLowerCase() === norm);
+                        if (existing) {
+                          setDependenciaAddError(
+                            `La dependencia "${existing}" ya se encuentra cargada (no distingue mayúsculas/minúsculas).`
+                          );
+                          return;
+                        }
+                        try {
+                          await sgpManager.addDynamicCatalog({ category: 'Dependencia', value: clean });
+                          setLocalAddedDependencias((prev) => [...prev, clean]);
+                          setDependencia(clean);
+                          setShowAddDependencia(false);
+                          setNewDependenciaInput('');
+                        } catch (err: any) {
+                          setDependenciaAddError(err?.message || 'Error al agregar dependencia.');
+                        }
+                      }}
+                      className="px-3 py-1.5 text-xs font-bold bg-blue-600 text-white rounded-lg"
+                    >
+                      Agregar
+                    </button>
+                  </div>
+                  {dependenciaAddError && (
+                    <p className="text-[11px] font-semibold text-rose-600 dark:text-rose-400">
+                      {dependenciaAddError}
+                    </p>
+                  )}
+                </div>
+              )}
             </div>
           </div>
 

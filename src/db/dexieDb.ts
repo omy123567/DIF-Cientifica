@@ -774,6 +774,7 @@ class SgpManager {
       'expedientes',
       'sin_oficio',
       'elementos',
+      'informes_tecnicos',
       'calendario',
       'numerario',
       'ppi',
@@ -782,6 +783,7 @@ class SgpManager {
       'catalogos',
       'respaldos',
       'usuarios',
+      'roles',
       'modulos',
       'auditoria'
     ];
@@ -2930,10 +2932,23 @@ class SgpManager {
     if (!this.hasActiveClientSession()) {
       throw new Error('La sesión expiró. Vuelva a iniciar sesión.');
     }
+    const cleanCategory = String(item.category ?? '').trim();
+    const cleanValue = String(item.value ?? '').trim().replace(/\s+/g, ' ');
+    if (!cleanCategory || !cleanValue) {
+      throw new Error('Categoría y valor son obligatorios.');
+    }
+    const normalizedTarget = cleanValue.toLowerCase();
+    const localItems = await db.dynamicCatalogs.where('category').equals(cleanCategory).toArray();
+    const localDup = localItems.find(
+      (c) => String(c.value ?? '').trim().replace(/\s+/g, ' ').toLowerCase() === normalizedTarget
+    );
+    if (localDup) {
+      throw new Error(`La opción "${localDup.value}" ya se encuentra cargada en ${cleanCategory}.`);
+    }
     const res = await apiFetch('/api/dynamic-catalogs', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(item)
+      body: JSON.stringify({ ...item, category: cleanCategory, value: cleanValue })
     });
     const body = await res.json().catch(() => ({}));
     if (!res.ok) {
@@ -2942,6 +2957,8 @@ class SgpManager {
     const resolvedId = Number(body.id) || undefined;
     const savedRecord: DynamicCatalog = {
       ...item,
+      category: cleanCategory,
+      value: cleanValue,
       ...(resolvedId ? { id: resolvedId } : {})
     };
     const prevSync = this.isSyncingFromServer;

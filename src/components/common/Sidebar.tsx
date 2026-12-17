@@ -22,7 +22,8 @@ import {
   FolderOpen,
   GripVertical,
   History,
-  AlertTriangle
+  AlertTriangle,
+  FileCheck2
 } from 'lucide-react';
 import { InstitutionalConfig, SisPolUser, SisPolDelegacion, NavModuleItem } from '../../types/sgp';
 import { DEFAULT_NAV_MODULES, ensureBuiltInModules } from '../settings/ModuleOrderManagerModal';
@@ -40,12 +41,13 @@ interface SidebarProps {
   onReorderModules?: (modules: NavModuleItem[]) => void;
   onOpenModuleAdmin?: () => void;
   counts: {
-    expedientes: number;
+    expedientes?: number;
     sin_oficio?: number;
     elementos?: number;
+    informes_tecnicos?: number;
     tareas?: number;
     ppi?: number;
-    personal: number;
+    personal?: number;
     numerario?: number;
   };
 }
@@ -56,6 +58,7 @@ const ICON_MAP: Record<string, React.FC<{ className?: string }>> = {
   expedientes: FileText,
   sin_oficio: AlertTriangle,
   elementos: Cpu,
+  informes_tecnicos: FileCheck2,
   calendario: Calendar,
   numerario: Hash,
   ppi: ShieldAlert,
@@ -64,6 +67,7 @@ const ICON_MAP: Record<string, React.FC<{ className?: string }>> = {
   catalogos: Settings,
   respaldos: Archive,
   usuarios: Users,
+  roles: Shield,
   modulos: FolderTree,
   auditoria: History
 };
@@ -128,16 +132,36 @@ export const Sidebar: React.FC<SidebarProps> = ({
   });
 
   const getBadge = (id: string): number | null => {
+    let val: number | undefined;
     switch (id) {
-      case 'tareas': return counts.tareas ?? null;
-      case 'expedientes': return counts.expedientes;
-      case 'sin_oficio': return counts.sin_oficio ?? null;
-      case 'elementos': return counts.elementos ?? null;
-      case 'numerario': return counts.numerario ?? null;
-      case 'ppi': return counts.ppi ?? null;
-      case 'personal': return counts.personal;
-      default: return null;
+      case 'expedientes':
+        val = counts.expedientes;
+        break;
+      case 'sin_oficio':
+        val = counts.sin_oficio;
+        break;
+      case 'elementos':
+        val = counts.elementos;
+        break;
+      case 'informes_tecnicos':
+        val = counts.informes_tecnicos;
+        break;
+      case 'ppi':
+        val = counts.ppi;
+        break;
+      case 'tareas':
+        val = counts.tareas;
+        break;
+      case 'numerario':
+        val = counts.numerario;
+        break;
+      case 'personal':
+        val = counts.personal;
+        break;
+      default:
+        val = undefined;
     }
+    return typeof val === 'number' && val > 0 ? val : null;
   };
 
   const toggleFolder = (id: string, e?: React.MouseEvent) => {
@@ -279,9 +303,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
                           <FolderTree className="w-3.5 h-3.5 text-amber-400" />
                         </button>
                       )}
-                      <span className="text-[9px] font-mono text-slate-600 bg-slate-800/80 px-1.5 py-0.5 rounded">
-                        {mainModules.length}
-                      </span>
                     </div>
                   </div>
 
@@ -356,9 +377,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
                             </div>
 
                             <div className="flex items-center gap-1.5 shrink-0">
-                              <span className="text-[9px] font-mono px-1.5 py-0.2 rounded bg-amber-950/60 text-amber-400 border border-amber-800/40 font-bold">
-                                {submodules.length}
-                              </span>
                               <button
                                 type="button"
                                 onClick={(e) => toggleFolder(item.id, e)}
@@ -402,11 +420,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
                               </div>
 
                               <div className="flex items-center gap-1.5 shrink-0">
-                                {badge !== null && (
+                                {badge !== null && badge > 0 && (
                                   <span
-                                    className={`text-[10px] px-1.5 py-0.2 rounded-full font-mono ${
-                                      isActive ? 'bg-blue-700 text-white' : 'bg-slate-800 text-slate-300 border border-slate-700'
+                                    className={`text-[10px] px-1.5 py-0.2 rounded-full font-mono tabular-nums font-bold ${
+                                      isActive
+                                        ? 'bg-blue-700 text-white'
+                                        : 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
                                     }`}
+                                    title="Registros importantes o pendientes de atención"
                                   >
                                     {badge}
                                   </span>
@@ -415,18 +436,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
                                   <button
                                     type="button"
                                     onClick={(e) => toggleFolder(item.id, e)}
-                                    className={`text-[9px] px-1.5 py-0.5 rounded font-bold font-mono flex items-center gap-0.5 ${
+                                    className={`p-1 rounded flex items-center ${
                                       isActive || hasActiveChild
                                         ? 'bg-blue-500/30 text-blue-200'
                                         : 'bg-slate-800/80 text-slate-400 hover:bg-slate-700'
                                     }`}
-                                    title={`${submodules.length} submódulos - clic para contraer/expandir`}
+                                    title="Clic para contraer/expandir submódulos"
                                   >
-                                    <span>{submodules.length}</span>
                                     {isCollapsed ? (
-                                      <ChevronDown className="w-3 h-3 ml-0.5" />
+                                      <ChevronDown className="w-3 h-3" />
                                     ) : (
-                                      <ChevronUp className="w-3 h-3 ml-0.5" />
+                                      <ChevronUp className="w-3 h-3" />
                                     )}
                                   </button>
                                 )}
@@ -467,13 +487,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
                                   </div>
 
                                   <div className="flex items-center gap-1 shrink-0">
-                                    <span className="text-[8px] uppercase tracking-wider px-1 py-0.2 bg-slate-800/80 text-slate-400 rounded">
-                                      Sub
-                                    </span>
-                                    {subBadge !== null && (
+                                    {subBadge !== null && subBadge > 0 && (
                                       <span
-                                        className={`text-[9px] px-1.5 py-0.2 rounded-full font-mono ${
-                                          isSubActive ? 'bg-sky-700 text-white' : 'bg-slate-800 text-slate-300'
+                                        className={`text-[9px] px-1.5 py-0.2 rounded-full font-mono tabular-nums font-bold ${
+                                          isSubActive
+                                            ? 'bg-sky-700 text-white'
+                                            : 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
                                         }`}
                                       >
                                         {subBadge}

@@ -7,7 +7,6 @@ import {
   X,
   Edit,
   Trash2,
-  Download,
   Printer,
   FileSpreadsheet,
   FileJson,
@@ -19,7 +18,8 @@ import {
   PackageCheck,
   AlertTriangle,
   ExternalLink,
-  ClipboardCheck
+  ClipboardCheck,
+  FileCheck2
 } from 'lucide-react';
 import {
   ElementoPeritado,
@@ -35,6 +35,7 @@ import { usePermissions } from '../../context/PermissionsContext';
 import { ConfirmDialog } from '../common/ConfirmDialog';
 import { PdfPreviewModal } from '../common/PdfPreviewModal';
 import { TableColumnDef, TableColumnsSelector, useTableColumns } from '../common/TableColumnsSelector';
+import { ConfigurableReportModal, ConfigurableReportField } from '../common/ConfigurableReportModal';
 import {
   generateElementosPeritadosReportDoc,
   SgpPaperSize,
@@ -46,6 +47,26 @@ import {
   splitLegacyColorEstado,
   formatColorEstadoDisplay
 } from '../../utils/elementoFieldProfile';
+
+const ELEMENTOS_REPORT_FIELDS: ConfigurableReportField[] = [
+  { key: 'expediente', label: 'Expediente / Año', defaultVisible: true },
+  { key: 'informeTecnicoNro', label: 'N° Informe Técnico', defaultVisible: true },
+  { key: 'elemento', label: 'Tipo de Elemento', defaultVisible: true },
+  { key: 'marca', label: 'Marca', defaultVisible: true },
+  { key: 'modelo', label: 'Modelo', defaultVisible: true },
+  { key: 'serie', label: 'N° de Serie', defaultVisible: true },
+  { key: 'imei', label: 'IMEI', defaultVisible: true },
+  { key: 'capacidad', label: 'Capacidad', defaultVisible: false },
+  { key: 'colorEstado', label: 'Color / Estado Físico', defaultVisible: false },
+  { key: 'tareaRealizada', label: 'Tarea Realizada', defaultVisible: true },
+  { key: 'estadoPericia', label: 'Estado Pericia', defaultVisible: true },
+  { key: 'fechaPericia', label: 'Fecha de Pericia', defaultVisible: false },
+  { key: 'personalDiligenciamiento', label: 'Personal a Cargo', defaultVisible: true },
+  { key: 'operador', label: 'Operador', defaultVisible: false },
+  { key: 'caratula', label: 'Carátula', defaultVisible: false },
+  { key: 'resultadoDetalle', label: 'Resultado Detallado', defaultVisible: false },
+  { key: 'observaciones', label: 'Observaciones', defaultVisible: false }
+];
 
 const ELEMENTOS_COLUMNS: TableColumnDef[] = [
   { key: 'expediente', label: 'Expediente / Inf. Técnico', defaultVisible: true },
@@ -125,6 +146,7 @@ export const ElementosPeritadosModule: React.FC<ElementosPeritadosModuleProps> =
   const [viewingElemento, setViewingElemento] = useState<ElementoPeritado | null>(null);
   const [resultTarget, setResultTarget] = useState<ElementoPeritado | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<ElementoPeritado | null>(null);
+  const [isReportModalOpen, setIsReportModalOpen] = useState(false);
 
   // PDF preview
   const [pdfPreview, setPdfPreview] = useState<{ blob: Blob; title: string; filename: string } | null>(null);
@@ -606,67 +628,6 @@ export const ElementosPeritadosModule: React.FC<ElementosPeritadosModuleProps> =
   };
 
   // Exports
-  const handleExportCsv = () => {
-    if (!perms.canExport) return;
-    const headers = [
-      'Expediente N°',
-      'Año',
-      'N° Informe Técnico',
-      'Elemento',
-      'Marca',
-      'Modelo',
-      'N° Serie',
-      'IMEI',
-      'Capacidad',
-      'Color',
-      'Estado Físico',
-      'Tarea Realizada',
-      'Estado Pericia',
-      'Resultado Detallado',
-      'Fecha Pericia',
-      'Personal a Cargo',
-      'Operador',
-      'Carátula',
-      'Observaciones'
-    ];
-    const rows = filteredElementos.map((el) => {
-      const { color, estadoFisico } = splitLegacyColorEstado(el);
-      const cell = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-      return [
-        cell(el.expedienteNro),
-        cell(el.anio),
-        cell(el.informeTecnicoNro),
-        cell(el.elemento),
-        cell(el.marca),
-        cell(el.modelo),
-        cell(el.serie),
-        cell(el.imei),
-        cell(el.capacidad),
-        cell(color),
-        cell(estadoFisico),
-        cell(el.tareaRealizada),
-        cell(el.estadoPericia || 'Pendiente'),
-        cell(el.resultadoDetalle),
-        cell(el.fechaPericia),
-        cell(el.personalDiligenciamiento),
-        cell(el.operador),
-        cell(el.caratula),
-        cell(el.observaciones)
-      ];
-    });
-
-    const csv = '\uFEFF' + [headers.join(';'), ...rows.map((r) => r.join(';'))].join('\r\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `SISDIF_Elementos_Peritados_${new Date().toISOString().slice(0, 10)}.csv`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-  };
-
   const buildReportBlob = (size: SgpPaperSize, orient: SgpOrientation) => {
     const doc = generateElementosPeritadosReportDoc(
       institutionalConfig,
@@ -692,6 +653,47 @@ export const ElementosPeritadosModule: React.FC<ElementosPeritadosModuleProps> =
     const blob = buildReportBlob(size, orient);
     setPdfPreview((prev) => (prev ? { ...prev, blob } : null));
   };
+
+  const reportRows = useMemo(() => {
+    return filteredElementos.map((el) => ({
+      expediente: `${el.expedienteNro || '-'}/${el.anio || '-'}`,
+      informeTecnicoNro: el.informeTecnicoNro || '-',
+      elemento: el.elemento || '-',
+      marca: el.marca || '-',
+      modelo: el.modelo || '-',
+      serie: el.serie || '-',
+      imei: el.imei || '-',
+      capacidad: el.capacidad || '-',
+      colorEstado: formatColorEstadoDisplay(el) || '-',
+      tareaRealizada: el.tareaRealizada || '-',
+      estadoPericia: el.estadoPericia || 'Pendiente',
+      fechaPericia: el.fechaPericia || '-',
+      personalDiligenciamiento: el.personalDiligenciamiento || '-',
+      operador: el.operador || '-',
+      caratula: el.caratula || '-',
+      resultadoDetalle: el.resultadoDetalle || '-',
+      observaciones: el.observaciones || '-'
+    }));
+  }, [filteredElementos]);
+
+  const reportChartSummary = useMemo(() => ({
+    donutTitle: 'Resultados Periciales',
+    donutCenterLabel: 'ELEM.',
+    donutItems: [
+      { label: 'Exitosos', value: stats.exitosos, color: '#059669' },
+      { label: 'Peritados / Entreg.', value: stats.peritados + stats.entregados, color: '#2563EB' },
+      { label: 'Fallidos', value: stats.fallidos, color: '#DC2626' },
+      { label: 'Pendientes / Proc.', value: stats.pendientes, color: '#D97706' }
+    ],
+    barsTitle: 'Por Tipo de Elemento',
+    barsItems: breakdownByElemento.slice(0, 6).map((b) => ({ label: b.tipo, value: b.total })),
+    kpis: [
+      { label: 'Total Elementos', value: stats.total },
+      { label: 'Cantidad Peritados', value: stats.cantidadPeritados },
+      { label: 'Exitosos', value: stats.exitosos },
+      { label: 'Fallidos', value: stats.fallidos }
+    ]
+  }), [stats, breakdownByElemento]);
 
   const getEstadoBadge = (estado?: EstadoElementoPericia) => {
     switch (estado) {
@@ -732,8 +734,39 @@ export const ElementosPeritadosModule: React.FC<ElementosPeritadosModuleProps> =
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {onNavigate && (
+            <button
+              type="button"
+              onClick={() => onNavigate('informes_tecnicos')}
+              className="flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/50 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 border border-indigo-200 dark:border-indigo-800 rounded-xl transition-colors"
+              title="Abrir módulo unificado de Informes Técnicos"
+            >
+              <FileCheck2 className="w-3.5 h-3.5" />
+              <span>Informes Técnicos</span>
+            </button>
+          )}
           {perms.canExport && (
             <>
+              <button
+                type="button"
+                onClick={() => setIsReportModalOpen(true)}
+                className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 border border-emerald-200 dark:border-emerald-800 rounded-xl transition-colors shadow-xs"
+                title="Configurar reporte en PDF, Excel, CSV o JSON con campos, gráficos y vista previa"
+              >
+                <FileSpreadsheet className="w-3.5 h-3.5" />
+                <span>Reportes (PDF / Excel)</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleOpenPdf}
+                className="flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 rounded-xl transition-colors shadow-xs"
+                title="Vista rápida del PDF pericial estándar"
+              >
+                <Printer className="w-3.5 h-3.5 text-blue-600" />
+                <span>PDF Oficial</span>
+              </button>
+
               <button
                 type="button"
                 onClick={() => exportIndividualJson('ElementosPeritados', filteredElementos)}
@@ -742,24 +775,6 @@ export const ElementosPeritadosModule: React.FC<ElementosPeritadosModuleProps> =
               >
                 <FileJson className="w-3.5 h-3.5 text-indigo-600" />
                 <span>JSON</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={handleExportCsv}
-                className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 border border-emerald-200 dark:border-emerald-800 rounded-xl transition-colors"
-              >
-                <FileSpreadsheet className="w-3.5 h-3.5" />
-                <span>Excel / CSV</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={handleOpenPdf}
-                className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 rounded-xl transition-colors shadow-xs"
-              >
-                <Printer className="w-3.5 h-3.5 text-blue-600" />
-                <span>Reporte PDF</span>
               </button>
             </>
           )}
@@ -1035,8 +1050,11 @@ export const ElementosPeritadosModule: React.FC<ElementosPeritadosModuleProps> =
             </div>
             <TableColumnsSelector
               columns={colCfg.columns}
+              orderedColumns={colCfg.orderedColumns}
               visibleKeys={colCfg.visibleKeys}
               onToggle={colCfg.toggleColumn}
+              onMoveColumn={colCfg.moveColumn}
+              onReorderColumns={colCfg.reorderColumns}
               onResetPrincipales={colCfg.setPrincipales}
               onShowAll={colCfg.showAll}
               isUsingPrincipales={colCfg.isUsingPrincipales}
@@ -1110,13 +1128,11 @@ export const ElementosPeritadosModule: React.FC<ElementosPeritadosModuleProps> =
           <table className="w-full text-left text-xs border-collapse">
             <thead>
               <tr className="bg-slate-50 dark:bg-slate-800/70 text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
-                {colCfg.isVisible('expediente') && <th className="py-3 px-4 whitespace-nowrap">Expediente / Inf. Técnico</th>}
-                {colCfg.isVisible('elemento') && <th className="py-3 px-4 whitespace-nowrap">Elemento</th>}
-                {colCfg.isVisible('marcaModelo') && <th className="py-3 px-4 whitespace-nowrap">Marca / Modelo</th>}
-                {colCfg.isVisible('identificacion') && <th className="py-3 px-4 whitespace-nowrap">Identificación Técnica</th>}
-                {colCfg.isVisible('tarea') && <th className="py-3 px-4 whitespace-nowrap">Tarea Realizada</th>}
-                {colCfg.isVisible('pericia') && <th className="py-3 px-4 whitespace-nowrap">Pericia / Responsable</th>}
-                {colCfg.isVisible('estado') && <th className="py-3 px-4 whitespace-nowrap">Estado</th>}
+                {colCfg.orderedVisibleColumns.map((col) => (
+                  <th key={col.key} className="py-3 px-4 whitespace-nowrap">
+                    {col.label}
+                  </th>
+                ))}
                 <th className="py-3 px-4 text-right whitespace-nowrap">Acciones</th>
               </tr>
             </thead>
@@ -1134,106 +1150,121 @@ export const ElementosPeritadosModule: React.FC<ElementosPeritadosModuleProps> =
                   </td>
                 </tr>
               ) : (
-                filteredElementos.map((el) => (
+                filteredElementos.map((el) => {
+                  const renderCell = (colKey: string) => {
+                    switch (colKey) {
+                      case 'expediente':
+                        return (
+                          <td key={colKey} className="py-3 px-4">
+                            <div className="font-mono font-bold text-blue-700 dark:text-blue-400">
+                              Expte. N° {el.expedienteNro || '-'}/{el.anio || '-'}
+                            </div>
+                            {el.informeTecnicoNro && (
+                              <button
+                                type="button"
+                                onClick={() => onNavigate?.('informes_tecnicos')}
+                                className="text-[10px] font-mono font-semibold text-indigo-700 dark:text-indigo-300 hover:underline text-left"
+                                title="Ver en módulo Informes Técnicos"
+                              >
+                                Inf. Téc. N° {el.informeTecnicoNro}
+                              </button>
+                            )}
+                            {el.caratula && (
+                              <div className="text-[10px] text-slate-500 max-w-[190px] truncate" title={el.caratula}>
+                                {el.caratula}
+                              </div>
+                            )}
+                          </td>
+                        );
+                      case 'elemento':
+                        return (
+                          <td key={colKey} className="py-3 px-4">
+                            <span className="inline-flex items-center gap-1.5 font-bold text-slate-900 dark:text-white">
+                              <Smartphone className="w-3.5 h-3.5 text-blue-500 shrink-0" />
+                              <span>{el.elemento}</span>
+                            </span>
+                            {el.capacidad && (
+                              <div className="text-[10px] text-slate-500 font-mono">{el.capacidad}</div>
+                            )}
+                          </td>
+                        );
+                      case 'marcaModelo':
+                        return (
+                          <td key={colKey} className="py-3 px-4">
+                            <div className="font-bold text-slate-800 dark:text-slate-200">{el.marca || '-'}</div>
+                            <div className="text-[11px] text-slate-500">{el.modelo || 'Sin modelo'}</div>
+                          </td>
+                        );
+                      case 'identificacion':
+                        return (
+                          <td key={colKey} className="py-3 px-4 font-mono text-[11px]">
+                            {el.serie && (
+                              <div>
+                                <span className="text-slate-400">S/N:</span>{' '}
+                                <span className="font-semibold text-slate-800 dark:text-slate-200">{el.serie}</span>
+                              </div>
+                            )}
+                            {el.imei && (
+                              <div>
+                                <span className="text-slate-400">IMEI:</span>{' '}
+                                <span className="font-semibold text-blue-700 dark:text-blue-400">{el.imei}</span>
+                              </div>
+                            )}
+                            {formatColorEstadoDisplay(el) && (
+                              <div className="text-[10px] text-slate-500 font-sans">
+                                {formatColorEstadoDisplay(el)}
+                              </div>
+                            )}
+                            {!el.serie && !el.imei && !formatColorEstadoDisplay(el) && (
+                              <span className="text-slate-400">-</span>
+                            )}
+                          </td>
+                        );
+                      case 'tarea':
+                        return (
+                          <td key={colKey} className="py-3 px-4 max-w-[220px]">
+                            <div className="font-semibold text-slate-800 dark:text-slate-200 line-clamp-2" title={el.tareaRealizada}>
+                              {el.tareaRealizada || 'Pendiente de resultado'}
+                            </div>
+                            {el.observaciones && (
+                              <div className="text-[10px] text-slate-500 truncate mt-0.5" title={el.observaciones}>
+                                {el.observaciones}
+                              </div>
+                            )}
+                          </td>
+                        );
+                      case 'pericia':
+                        return (
+                          <td key={colKey} className="py-3 px-4">
+                            <div className="font-mono text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+                              {el.fechaPericia ? el.fechaPericia : 'Sin fecha'}
+                            </div>
+                            <div className="text-[11px] text-slate-500 max-w-[170px] truncate" title={el.personalDiligenciamiento}>
+                              {el.personalDiligenciamiento || 'Sin asignar'}
+                            </div>
+                            {el.operador && (
+                              <div className="text-[10px] text-indigo-600 dark:text-indigo-400 font-semibold max-w-[170px] truncate" title={`Operador: ${el.operador}`}>
+                                Op.: {el.operador}
+                              </div>
+                            )}
+                          </td>
+                        );
+                      case 'estado':
+                        return (
+                          <td key={colKey} className="py-3 px-4">
+                            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border whitespace-nowrap ${getEstadoBadge(el.estadoPericia)}`}>
+                              {el.estadoPericia || 'Pendiente'}
+                            </span>
+                          </td>
+                        );
+                      default:
+                        return null;
+                    }
+                  };
+
+                  return (
                   <tr key={el.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors">
-                    {colCfg.isVisible('expediente') && (
-                      <td className="py-3 px-4">
-                        <div className="font-mono font-bold text-blue-700 dark:text-blue-400">
-                          Expte. N° {el.expedienteNro || '-'}/{el.anio || '-'}
-                        </div>
-                        {el.informeTecnicoNro && (
-                          <div className="text-[10px] font-mono font-semibold text-indigo-700 dark:text-indigo-300">
-                            Inf. Téc. N° {el.informeTecnicoNro}
-                          </div>
-                        )}
-                        {el.caratula && (
-                          <div className="text-[10px] text-slate-500 max-w-[190px] truncate" title={el.caratula}>
-                            {el.caratula}
-                          </div>
-                        )}
-                      </td>
-                    )}
-
-                    {colCfg.isVisible('elemento') && (
-                      <td className="py-3 px-4">
-                        <span className="inline-flex items-center gap-1.5 font-bold text-slate-900 dark:text-white">
-                          <Smartphone className="w-3.5 h-3.5 text-blue-500 shrink-0" />
-                          <span>{el.elemento}</span>
-                        </span>
-                        {el.capacidad && (
-                          <div className="text-[10px] text-slate-500 font-mono">{el.capacidad}</div>
-                        )}
-                      </td>
-                    )}
-
-                    {colCfg.isVisible('marcaModelo') && (
-                      <td className="py-3 px-4">
-                        <div className="font-bold text-slate-800 dark:text-slate-200">{el.marca || '-'}</div>
-                        <div className="text-[11px] text-slate-500">{el.modelo || 'Sin modelo'}</div>
-                      </td>
-                    )}
-
-                    {colCfg.isVisible('identificacion') && (
-                      <td className="py-3 px-4 font-mono text-[11px]">
-                        {el.serie && (
-                          <div>
-                            <span className="text-slate-400">S/N:</span>{' '}
-                            <span className="font-semibold text-slate-800 dark:text-slate-200">{el.serie}</span>
-                          </div>
-                        )}
-                        {el.imei && (
-                          <div>
-                            <span className="text-slate-400">IMEI:</span>{' '}
-                            <span className="font-semibold text-blue-700 dark:text-blue-400">{el.imei}</span>
-                          </div>
-                        )}
-                        {formatColorEstadoDisplay(el) && (
-                          <div className="text-[10px] text-slate-500 font-sans">
-                            {formatColorEstadoDisplay(el)}
-                          </div>
-                        )}
-                        {!el.serie && !el.imei && !formatColorEstadoDisplay(el) && (
-                          <span className="text-slate-400">-</span>
-                        )}
-                      </td>
-                    )}
-
-                    {colCfg.isVisible('tarea') && (
-                      <td className="py-3 px-4 max-w-[220px]">
-                        <div className="font-semibold text-slate-800 dark:text-slate-200 line-clamp-2" title={el.tareaRealizada}>
-                          {el.tareaRealizada || 'Pendiente de resultado'}
-                        </div>
-                        {el.observaciones && (
-                          <div className="text-[10px] text-slate-500 truncate mt-0.5" title={el.observaciones}>
-                            {el.observaciones}
-                          </div>
-                        )}
-                      </td>
-                    )}
-
-                    {colCfg.isVisible('pericia') && (
-                      <td className="py-3 px-4">
-                        <div className="font-mono text-[11px] font-semibold text-slate-700 dark:text-slate-300">
-                          {el.fechaPericia ? el.fechaPericia : 'Sin fecha'}
-                        </div>
-                        <div className="text-[11px] text-slate-500 max-w-[170px] truncate" title={el.personalDiligenciamiento}>
-                          {el.personalDiligenciamiento || 'Sin asignar'}
-                        </div>
-                        {el.operador && (
-                          <div className="text-[10px] text-indigo-600 dark:text-indigo-400 font-semibold max-w-[170px] truncate" title={`Operador: ${el.operador}`}>
-                            Op.: {el.operador}
-                          </div>
-                        )}
-                      </td>
-                    )}
-
-                    {colCfg.isVisible('estado') && (
-                      <td className="py-3 px-4">
-                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border whitespace-nowrap ${getEstadoBadge(el.estadoPericia)}`}>
-                          {el.estadoPericia || 'Pendiente'}
-                        </span>
-                      </td>
-                    )}
+                    {colCfg.orderedVisibleColumns.map((col) => renderCell(col.key))}
 
                     <td className="py-3 px-4 text-right whitespace-nowrap">
                       <div className="flex items-center justify-end gap-1">
@@ -1278,7 +1309,8 @@ export const ElementosPeritadosModule: React.FC<ElementosPeritadosModuleProps> =
                       </div>
                     </td>
                   </tr>
-                ))
+                  );
+                })
               )}
             </tbody>
           </table>
@@ -1956,19 +1988,32 @@ export const ElementosPeritadosModule: React.FC<ElementosPeritadosModuleProps> =
               )}
             </div>
 
-            <div className="flex justify-between items-center pt-3 border-t border-slate-200 dark:border-slate-800">
+            <div className="flex flex-wrap justify-between items-center gap-2 pt-3 border-t border-slate-200 dark:border-slate-800">
               {onNavigate ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setViewingElemento(null);
-                    onNavigate('expedientes');
-                  }}
-                  className="flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/50 rounded-xl border border-blue-200 dark:border-blue-900"
-                >
-                  <ExternalLink className="w-3.5 h-3.5" />
-                  <span>Ir a Expedientes</span>
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setViewingElemento(null);
+                      onNavigate('expedientes');
+                    }}
+                    className="flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/50 rounded-xl border border-blue-200 dark:border-blue-900"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    <span>Ir a Expedientes</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setViewingElemento(null);
+                      onNavigate('informes_tecnicos');
+                    }}
+                    className="flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 rounded-xl border border-indigo-200 dark:border-indigo-900"
+                  >
+                    <FileCheck2 className="w-3.5 h-3.5" />
+                    <span>Ir a Informes Técnicos</span>
+                  </button>
+                </div>
               ) : (
                 <span />
               )}
@@ -1994,6 +2039,20 @@ export const ElementosPeritadosModule: React.FC<ElementosPeritadosModuleProps> =
         message={`¿Confirma eliminar el elemento "${confirmDelete?.elemento} ${confirmDelete?.marca} ${confirmDelete?.modelo}" vinculado al Expediente N° ${confirmDelete?.expedienteNro}/${confirmDelete?.anio}?`}
         confirmText="Eliminar"
         danger={true}
+      />
+
+      {/* Configurable Multi-Format Report Modal */}
+      <ConfigurableReportModal
+        isOpen={isReportModalOpen}
+        onClose={() => setIsReportModalOpen(false)}
+        title="Registro de Elementos Peritados"
+        subtitle={`Inventario técnico de ${filteredElementos.length} elementos informáticos`}
+        filenameBase="SISDIF_Elementos_Peritados"
+        sheetName="Elementos"
+        config={institutionalConfig}
+        fields={ELEMENTOS_REPORT_FIELDS}
+        rows={reportRows}
+        chartSummary={reportChartSummary}
       />
 
       {/* PDF Preview Modal */}

@@ -11,6 +11,7 @@ import {
 import { FolioRegistro, NumerarioSerie, InstitutionalConfig } from '../../types/sgp';
 import { usePermissions } from '../../context/PermissionsContext';
 import { TableColumnDef, TableColumnsSelector, useTableColumns } from '../common/TableColumnsSelector';
+import { ConfigurableReportModal, ConfigurableReportField } from '../common/ConfigurableReportModal';
 import { ConfirmDialog } from '../common/ConfirmDialog';
 
 const LIBRO_FOLIOS_COLUMNS: TableColumnDef[] = [
@@ -55,15 +56,19 @@ export const LibroFoliosModal: React.FC<LibroFoliosModalProps> = ({
   const [searchTerm, setSearchTerm] = useState('');
   const [filterTipo, setFilterTipo] = useState<string>('ALL');
   const [deleteTargetFolio, setDeleteTargetFolio] = useState<FolioRegistro | null>(null);
-
-  const visibleColumnDefs = useMemo(
-    () => (viewScope === 'ALL' ? LIBRO_FOLIOS_COLUMNS : LIBRO_FOLIOS_COLUMNS.filter((c) => c.key !== 'serie')),
-    [viewScope]
-  );
+  const [isReportModalOpen, setIsReportModalOpen] = useState(false);
 
   const colCfg = useTableColumns('libro_folios', LIBRO_FOLIOS_COLUMNS);
 
-  if (!isOpen) return null;
+  const orderedDefs = useMemo(
+    () => colCfg.orderedColumns.filter((c) => viewScope === 'ALL' || c.key !== 'serie'),
+    [colCfg.orderedColumns, viewScope]
+  );
+
+  const activeVisibleColumns = useMemo(
+    () => colCfg.orderedVisibleColumns.filter((c) => viewScope === 'ALL' || c.key !== 'serie'),
+    [colCfg.orderedVisibleColumns, viewScope]
+  );
 
   // Source list depending on scope
   const sourceFolios = viewScope === 'ACTIVE' ? foliosActiveSerie : allFolios;
@@ -72,65 +77,80 @@ export const LibroFoliosModal: React.FC<LibroFoliosModalProps> = ({
   const docTypes = Array.from(new Set(sourceFolios.map(f => f.tipoDocumento).filter(Boolean)));
 
   // Filtered List
-  const filtered = sourceFolios.filter((f) => {
-    if (filterTipo !== 'ALL' && f.tipoDocumento !== filterTipo) return false;
-    if (searchTerm.trim()) {
-      const q = searchTerm.toLowerCase().trim();
-      const numMatch = f.numero.toString().includes(q);
-      const caratulaMatch = (f.caratula || '').toLowerCase().includes(q);
-      const asuntoMatch = (f.asunto || '').toLowerCase().includes(q);
-      const destMatch = (f.destinatario || '').toLowerCase().includes(q);
-      const solicMatch = (f.solicitante || '').toLowerCase().includes(q);
-      return numMatch || caratulaMatch || asuntoMatch || destMatch || solicMatch;
-    }
-    return true;
-  }).sort((a, b) => a.numero - b.numero);
+  const filtered = useMemo(() => {
+    return sourceFolios.filter((f) => {
+      if (filterTipo !== 'ALL' && f.tipoDocumento !== filterTipo) return false;
+      if (searchTerm.trim()) {
+        const q = searchTerm.toLowerCase().trim();
+        const numMatch = f.numero.toString().includes(q);
+        const caratulaMatch = (f.caratula || '').toLowerCase().includes(q);
+        const asuntoMatch = (f.asunto || '').toLowerCase().includes(q);
+        const destMatch = (f.destinatario || '').toLowerCase().includes(q);
+        const solicMatch = (f.solicitante || '').toLowerCase().includes(q);
+        return numMatch || caratulaMatch || asuntoMatch || destMatch || solicMatch;
+      }
+      return true;
+    }).sort((a, b) => a.numero - b.numero);
+  }, [sourceFolios, filterTipo, searchTerm]);
 
-  // CSV Export
-  const handleExportCSV = () => {
-    if (!perms.canExport) return;
-    const rawHeaders = [
-      { key: 'numero', title: 'Folio N°' },
-      { key: 'serie', title: 'Serie' },
-      { key: 'caratula', title: 'Carátula' },
-      { key: 'tipoDocumento', title: 'Tipo Documento' },
-      { key: 'asunto', title: 'Asunto / Objeto' },
-      { key: 'destinatario', title: 'Destinatario' },
-      { key: 'solicitante', title: 'Iniciador / Solicitante' },
-      { key: 'fecha', title: 'Fecha' }
+  const reportFields = useMemo<ConfigurableReportField[]>(() => {
+    const base: ConfigurableReportField[] = [
+      { key: 'numero', label: 'Folio N°', defaultVisible: true },
+      ...(viewScope === 'ALL' ? [{ key: 'serie', label: 'Serie', defaultVisible: true }] : []),
+      { key: 'caratula', label: 'Carátula / Código', defaultVisible: true },
+      { key: 'tipoDocumento', label: 'Tipo Trámite', defaultVisible: true },
+      { key: 'asunto', label: 'Asunto / Objeto', defaultVisible: true },
+      { key: 'destinatario', label: 'Destinatario', defaultVisible: true },
+      { key: 'solicitante', label: 'Iniciador', defaultVisible: false },
+      { key: 'fecha', label: 'Fecha', defaultVisible: true },
+      { key: 'observaciones', label: 'Observaciones', defaultVisible: false }
     ];
+    return base;
+  }, [viewScope]);
 
-    const activeCols = rawHeaders.filter(h => (h.key !== 'serie' || viewScope === 'ALL') && colCfg.isVisible(h.key));
-    const headers = activeCols.map(h => h.title);
-
-    const rows = filtered.map((f) => {
-      const serieObj = allSeries.find(s => s.id === f.serieId);
+  const reportRows = useMemo(() => {
+    return filtered.map((f) => {
+      const serieObj = allSeries.find((s) => s.id === f.serieId);
       const serieName = serieObj ? `${serieObj.nombre} (${serieObj.prefijo})` : activeSerie.nombre;
-      const colMap: Record<string, string> = {
-        numero: f.numero.toString(),
+      return {
+        numero: `#${f.numero}`,
         serie: serieName,
-        caratula: f.caratula || '',
-        tipoDocumento: f.tipoDocumento || '',
-        asunto: `"${(f.asunto || '').replace(/"/g, '""')}"`,
-        destinatario: `"${(f.destinatario || '').replace(/"/g, '""')}"`,
-        solicitante: `"${(f.solicitante || '').replace(/"/g, '""')}"`,
-        fecha: f.fecha || ''
+        caratula: f.caratula || '-',
+        tipoDocumento: f.tipoDocumento || '-',
+        asunto: f.asunto || '-',
+        destinatario: f.destinatario || '-',
+        solicitante: f.solicitante || '-',
+        fecha: f.fecha || '-',
+        observaciones: f.observaciones || '-'
       };
-      return activeCols.map(c => colMap[c.key] || '');
     });
+  }, [filtered, allSeries, activeSerie.nombre]);
 
-    const csvContent = '\uFEFF' + [headers.join(';'), ...rows.map(r => r.join(';'))].join('\r\n');
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    const scopeLabel = viewScope === 'ACTIVE' ? activeSerie.prefijo : 'UNIFICADO';
-    link.download = `SGP_Libro_Folios_${scopeLabel}_${new Date().toISOString().slice(0, 10)}.csv`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-  };
+  const reportChartSummary = useMemo(() => {
+    const byTipo = new Map<string, number>();
+    filtered.forEach((f) => {
+      const t = f.tipoDocumento || 'Sin tipo';
+      byTipo.set(t, (byTipo.get(t) || 0) + 1);
+    });
+    const sorted = Array.from(byTipo.entries()).sort((a, b) => b[1] - a[1]);
+    return {
+      donutTitle: 'Por Tipo de Trámite',
+      donutCenterLabel: 'FOLIOS',
+      donutItems: sorted.slice(0, 5).map(([label, value], i) => ({
+        label,
+        value,
+        color: ['#2563EB', '#059669', '#D97706', '#7C3AED', '#0D9488'][i % 5]
+      })),
+      barsTitle: 'Distribución por Tipo',
+      barsItems: sorted.slice(0, 6).map(([label, value]) => ({ label, value })),
+      kpis: [
+        { label: 'Folios Filtrados', value: filtered.length },
+        { label: 'Tipos de Trámite', value: sorted.length }
+      ]
+    };
+  }, [filtered]);
+
+  if (!isOpen) return null;
 
   const handlePrint = () => {
     if (!perms.canExport) return;
@@ -159,9 +179,12 @@ export const LibroFoliosModal: React.FC<LibroFoliosModalProps> = ({
 
           <div className="flex items-center gap-2 flex-wrap">
             <TableColumnsSelector
-              columns={visibleColumnDefs}
+              columns={orderedDefs}
+              orderedColumns={orderedDefs}
               visibleKeys={colCfg.visibleKeys.filter((k) => viewScope === 'ALL' || k !== 'serie')}
               onToggle={colCfg.toggleColumn}
+              onMoveColumn={colCfg.moveColumn}
+              onReorderColumns={colCfg.reorderColumns}
               onResetPrincipales={colCfg.setPrincipales}
               onShowAll={colCfg.showAll}
               isUsingPrincipales={colCfg.isUsingPrincipales}
@@ -170,12 +193,13 @@ export const LibroFoliosModal: React.FC<LibroFoliosModalProps> = ({
             {perms.canExport && (
               <>
                 <button
-                  onClick={handleExportCSV}
+                  type="button"
+                  onClick={() => setIsReportModalOpen(true)}
                   className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-emerald-700 bg-emerald-100 hover:bg-emerald-200 dark:bg-emerald-950/70 dark:text-emerald-300 rounded-xl transition-colors shadow-xs"
-                  title="Exportar a Excel / CSV con UTF-8"
+                  title="Configurar reporte en PDF, Excel, CSV o JSON con campos y vista previa"
                 >
                   <FileSpreadsheet className="w-4 h-4" />
-                  <span>Exportar Excel / CSV</span>
+                  <span>Reportes (PDF / Excel)</span>
                 </button>
 
                 <button
@@ -274,14 +298,16 @@ export const LibroFoliosModal: React.FC<LibroFoliosModalProps> = ({
           <table className="w-full text-left text-xs text-slate-700 dark:text-slate-300">
             <thead className="sticky top-0 bg-slate-50 dark:bg-slate-800 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
               <tr>
-                {colCfg.isVisible('numero') && <th className="p-3 w-16 text-center whitespace-nowrap">Folio</th>}
-                {viewScope === 'ALL' && colCfg.isVisible('serie') && <th className="p-3 whitespace-nowrap">Serie</th>}
-                {colCfg.isVisible('caratula') && <th className="p-3 whitespace-nowrap">Carátula / Código</th>}
-                {colCfg.isVisible('tipoDocumento') && <th className="p-3 whitespace-nowrap">Tipo Trámite</th>}
-                {colCfg.isVisible('asunto') && <th className="p-3">Asunto / Objeto</th>}
-                {colCfg.isVisible('destinatario') && <th className="p-3 whitespace-nowrap">Destinatario</th>}
-                {colCfg.isVisible('solicitante') && <th className="p-3 whitespace-nowrap">Iniciador</th>}
-                {colCfg.isVisible('fecha') && <th className="p-3 text-center whitespace-nowrap">Fecha</th>}
+                {activeVisibleColumns.map((col) => (
+                  <th
+                    key={col.key}
+                    className={`p-3 whitespace-nowrap ${
+                      col.key === 'numero' ? 'w-16 text-center' : col.key === 'fecha' ? 'text-center' : ''
+                    }`}
+                  >
+                    {col.label}
+                  </th>
+                ))}
                 <th className="p-3 text-right print:hidden whitespace-nowrap">Acción</th>
               </tr>
             </thead>
@@ -289,9 +315,7 @@ export const LibroFoliosModal: React.FC<LibroFoliosModalProps> = ({
               {filtered.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={
-                      visibleColumnDefs.filter((c) => colCfg.isVisible(c.key)).length + 1
-                    }
+                    colSpan={activeVisibleColumns.length + 1}
                     className="p-8 text-center text-slate-400"
                   >
                     No se encontraron folios registrados bajo los filtros seleccionados.
@@ -308,67 +332,74 @@ export const LibroFoliosModal: React.FC<LibroFoliosModalProps> = ({
                       onClick={() => onSelectFolio(f)}
                       className="hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors cursor-pointer"
                     >
-                      {colCfg.isVisible('numero') && (
-                        <td className="p-3 font-mono font-black text-center text-blue-600 dark:text-blue-400 bg-blue-50/30 dark:bg-blue-950/20 tabular-nums whitespace-nowrap">
-                          #{f.numero}
-                        </td>
-                      )}
-
-                      {viewScope === 'ALL' && colCfg.isVisible('serie') && (
-                        <td className="p-3 font-semibold text-slate-900 dark:text-white whitespace-nowrap">
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-300">
-                            {serieObj?.prefijo || 'SERIE'}
-                          </span>
-                        </td>
-                      )}
-
-                      {colCfg.isVisible('caratula') && (
-                        <td className="p-3 font-mono font-bold text-slate-900 dark:text-slate-200 whitespace-nowrap">
-                          {f.caratula}
-                          {isRange && (
-                            <span className="ml-1 text-[9px] px-1.5 py-0.2 rounded bg-amber-100 dark:bg-amber-950/70 text-amber-700 dark:text-amber-400 font-sans font-bold">
-                              Bloque
-                            </span>
-                          )}
-                        </td>
-                      )}
-
-                      {colCfg.isVisible('tipoDocumento') && (
-                        <td className="p-3 text-slate-600 dark:text-slate-400 whitespace-nowrap">
-                          {f.tipoDocumento}
-                        </td>
-                      )}
-
-                      {colCfg.isVisible('asunto') && (
-                        <td className="p-3 max-w-xs">
-                          <div className="font-medium text-slate-900 dark:text-white line-clamp-2">
-                            {f.asunto}
-                          </div>
-                          {f.observaciones && (
-                            <div className="text-[10px] text-slate-400 italic line-clamp-1 mt-0.5">
-                              Obs: {f.observaciones}
-                            </div>
-                          )}
-                        </td>
-                      )}
-
-                      {colCfg.isVisible('destinatario') && (
-                        <td className="p-3 font-medium text-slate-800 dark:text-slate-200 max-w-[140px] truncate" title={f.destinatario}>
-                          {f.destinatario}
-                        </td>
-                      )}
-
-                      {colCfg.isVisible('solicitante') && (
-                        <td className="p-3 text-slate-600 dark:text-slate-400 max-w-[120px] truncate">
-                          {f.solicitante || '-'}
-                        </td>
-                      )}
-
-                      {colCfg.isVisible('fecha') && (
-                        <td className="p-3 text-center whitespace-nowrap font-mono tabular-nums text-[11px] text-slate-500">
-                          {f.fecha}
-                        </td>
-                      )}
+                      {activeVisibleColumns.map((col) => {
+                        switch (col.key) {
+                          case 'numero':
+                            return (
+                              <td key={col.key} className="p-3 font-mono font-black text-center text-blue-600 dark:text-blue-400 bg-blue-50/30 dark:bg-blue-950/20 tabular-nums whitespace-nowrap">
+                                #{f.numero}
+                              </td>
+                            );
+                          case 'serie':
+                            return (
+                              <td key={col.key} className="p-3 font-semibold text-slate-900 dark:text-white whitespace-nowrap">
+                                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-300">
+                                  {serieObj?.prefijo || 'SERIE'}
+                                </span>
+                              </td>
+                            );
+                          case 'caratula':
+                            return (
+                              <td key={col.key} className="p-3 font-mono font-bold text-slate-900 dark:text-slate-200 whitespace-nowrap">
+                                {f.caratula}
+                                {isRange && (
+                                  <span className="ml-1 text-[9px] px-1.5 py-0.2 rounded bg-amber-100 dark:bg-amber-950/70 text-amber-700 dark:text-amber-400 font-sans font-bold">
+                                    Bloque
+                                  </span>
+                                )}
+                              </td>
+                            );
+                          case 'tipoDocumento':
+                            return (
+                              <td key={col.key} className="p-3 text-slate-600 dark:text-slate-400 whitespace-nowrap">
+                                {f.tipoDocumento}
+                              </td>
+                            );
+                          case 'asunto':
+                            return (
+                              <td key={col.key} className="p-3 max-w-xs">
+                                <div className="font-medium text-slate-900 dark:text-white line-clamp-2">
+                                  {f.asunto}
+                                </div>
+                                {f.observaciones && (
+                                  <div className="text-[10px] text-slate-400 italic line-clamp-1 mt-0.5">
+                                    Obs: {f.observaciones}
+                                  </div>
+                                )}
+                              </td>
+                            );
+                          case 'destinatario':
+                            return (
+                              <td key={col.key} className="p-3 font-medium text-slate-800 dark:text-slate-200 max-w-[140px] truncate" title={f.destinatario}>
+                                {f.destinatario}
+                              </td>
+                            );
+                          case 'solicitante':
+                            return (
+                              <td key={col.key} className="p-3 text-slate-600 dark:text-slate-400 max-w-[120px] truncate">
+                                {f.solicitante || '-'}
+                              </td>
+                            );
+                          case 'fecha':
+                            return (
+                              <td key={col.key} className="p-3 text-center whitespace-nowrap font-mono tabular-nums text-[11px] text-slate-500">
+                                {f.fecha}
+                              </td>
+                            );
+                          default:
+                            return null;
+                        }
+                      })}
 
                       <td className="p-3 text-right print:hidden whitespace-nowrap">
                         <div className="flex items-center justify-end gap-1">
@@ -442,6 +473,19 @@ export const LibroFoliosModal: React.FC<LibroFoliosModalProps> = ({
           setDeleteTargetFolio(null);
         }}
         onClose={() => setDeleteTargetFolio(null)}
+      />
+
+      <ConfigurableReportModal
+        isOpen={isReportModalOpen}
+        onClose={() => setIsReportModalOpen(false)}
+        title="Libro Oficial de Registro y Control de Folios"
+        subtitle={`${viewScope === 'ACTIVE' ? `Serie ${activeSerie.nombre}` : 'Todas las Series'} • ${filtered.length} folios filtrados`}
+        filenameBase="SISDIF_Libro_Folios"
+        sheetName="Libro Folios"
+        config={config}
+        fields={reportFields}
+        rows={reportRows}
+        chartSummary={reportChartSummary}
       />
     </div>
   );

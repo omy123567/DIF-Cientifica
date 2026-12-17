@@ -33,6 +33,8 @@ export interface SgpPdfOptions {
   paperSize?: SgpPaperSize;
   orientation?: SgpOrientation;
   visibleColumns?: Record<string, boolean>;
+  columnOrder?: string[];
+  incluirGraficos?: boolean;
 }
 
 export interface PersonalRosterOptions extends SgpPdfOptions {
@@ -1193,6 +1195,42 @@ export function generateExpedientesLogbookDoc(
     `${filterTitle} • Total Causas: ${list.length} • División Informática Forense (D.I.F.)`
   );
 
+  const defaultColHeaders = [
+    { key: 'expediente', header: 'Expediente/Año' },
+    { key: 'fecha', header: 'Fecha Ingreso' },
+    { key: 'oficio', header: 'Oficio/Año/Letra' },
+    { key: 'juzgado', header: 'Juzgado' },
+    { key: 'dependencia', header: 'Dependencia' },
+    { key: 'tipoReq', header: 'Requerimiento / Inf. Téc.' },
+    { key: 'resumen', header: 'Carátula / Resumen' },
+    { key: 'tarea', header: 'Diligenciamiento / Elevación' },
+    { key: 'informeNro', header: 'N° Inf. Técnico' },
+    { key: 'perito', header: 'Perito / Operador' },
+    { key: 'estado', header: 'Estado' }
+  ];
+
+  const baseOrderKeys = options?.columnOrder && options.columnOrder.length > 0
+    ? [
+        ...options.columnOrder.filter((k) => defaultColHeaders.some((c) => c.key === k)),
+        ...defaultColHeaders.map((c) => c.key).filter((k) => !options.columnOrder!.includes(k))
+      ]
+    : ['expediente', 'fecha', 'oficio', 'juzgado', 'tipoReq', 'resumen', 'tarea', 'dependencia', 'informeNro', 'perito', 'estado'];
+
+  const colDefMap = new Map(defaultColHeaders.map((c) => [c.key, c]));
+  const activeColKeys = baseOrderKeys.filter((k) => {
+    if (options?.visibleColumns) {
+      if (Object.prototype.hasOwnProperty.call(options.visibleColumns, k)) {
+        return options.visibleColumns[k] !== false;
+      }
+      // Keep new optional columns disabled by default unless selected
+      return false;
+    }
+    return ['expediente', 'fecha', 'oficio', 'juzgado', 'tipoReq', 'resumen', 'tarea'].includes(k);
+  });
+
+  const resolvedActiveKeys = activeColKeys.length > 0 ? activeColKeys : ['expediente', 'resumen'];
+  const finalHeaders = resolvedActiveKeys.map((k) => colDefMap.get(k)?.header || k);
+
   const rows = list.map((e) => {
     let custom: any = {};
     try {
@@ -1216,8 +1254,9 @@ export function generateExpedientesLogbookDoc(
     }
 
     const juzgado = e.juzgado || '-';
+    const dependencia = e.dependenciaSolicitante || custom.dependenciaSolicitante || '-';
     const infTec = custom.informeTecnicoNro ? `Inf. Téc. N° ${custom.informeTecnicoNro}` : '';
-    const perito = custom.personalDiligenciamiento || e.personalAsignado || '';
+    const perito = custom.personalDiligenciamiento || e.personalAsignado || '-';
     const fechaPericia = custom.fechaPericia ? `Pericia: ${custom.fechaPericia}` : '';
 
     const tipoReqParts = [e.tipoRequerimiento || '-', infTec, fechaPericia].filter(Boolean);
@@ -1231,47 +1270,33 @@ export function generateExpedientesLogbookDoc(
     } else if (e.estado === 'Elevado') {
       tarea = `ELEVADO (${e.fechaElevacion || '-'}${e.horaElevacion ? ` ${e.horaElevacion}` : ''}${e.personalRecibeAjeno ? ` - Recibe: ${e.personalRecibeAjeno}` : ''})`;
     } else if (e.estado === 'Diligenciado') {
-      tarea = `DILIGENCIADA${perito ? ` (${perito})` : ''}`;
+      tarea = `DILIGENCIADA${perito !== '-' ? ` (${perito})` : ''}`;
     } else {
-      tarea = perito ? `En trámite (${perito})` : 'En trámite';
+      tarea = perito !== '-' ? `En trámite (${perito})` : 'En trámite';
     }
 
-    const allCols: { key: string; header: string; val: string }[] = [
-      { key: 'expediente', header: 'Expediente/Año', val: expAnio },
-      { key: 'fecha', header: 'Fecha Ingreso', val: fecha },
-      { key: 'oficio', header: 'Oficio/Año/Letra', val: oficioTexto },
-      { key: 'juzgado', header: 'Juzgado', val: juzgado },
-      { key: 'tipoReq', header: 'Requerimiento / Inf. Téc.', val: tipoReq },
-      { key: 'resumen', header: 'Carátula / Resumen', val: resumen },
-      { key: 'tarea', header: 'Diligenciamiento / Elevación', val: tarea }
-    ];
+    const valByKey: Record<string, string> = {
+      expediente: expAnio,
+      fecha,
+      oficio: oficioTexto,
+      juzgado,
+      dependencia,
+      tipoReq,
+      resumen,
+      tarea,
+      informeNro: custom.informeTecnicoNro || '-',
+      perito,
+      estado: e.estado || 'En Trámite'
+    };
 
-    const activeCols = options?.visibleColumns
-      ? allCols.filter((c) => options.visibleColumns![c.key] !== false)
-      : allCols;
-
-    return activeCols.map((c) => c.val);
+    return resolvedActiveKeys.map((k) => valByKey[k] ?? '-');
   });
 
   const isPortrait = orientation === 'portrait';
-
-  const defaultColHeaders = [
-    { key: 'expediente', header: 'Expediente/Año' },
-    { key: 'fecha', header: 'Fecha Ingreso' },
-    { key: 'oficio', header: 'Oficio/Año/Letra' },
-    { key: 'juzgado', header: 'Juzgado' },
-    { key: 'tipoReq', header: 'Requerimiento / Inf. Téc.' },
-    { key: 'resumen', header: 'Carátula / Resumen' },
-    { key: 'tarea', header: 'Diligenciamiento / Elevación' }
-  ];
-
-  const finalHeaders = (options?.visibleColumns
-    ? defaultColHeaders.filter((c) => options.visibleColumns![c.key] !== false)
-    : defaultColHeaders
-  ).map((c) => c.header);
+  const showCharts = options?.incluirGraficos !== false;
 
   let tableStartY = startY;
-  if (list.length > 0) {
+  if (showCharts && list.length > 0) {
     const pageW = doc.internal.pageSize.getWidth();
     const contentW = pageW - 28;
     const enTramite = list.filter((e) => e.estado === 'En Trámite' || e.estado === 'Iniciado').length;
@@ -2386,49 +2411,54 @@ export function generateTareasRealizadasReportDoc(
     doc.text(kpi.desc, x + 5, cardY + 13);
   });
 
-  const chartY = cardY + cardHeight + 4;
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(8);
-  doc.setTextColor(30, 58, 138);
-  doc.text('DISTRIBUCIÓN OPERATIVA (REQUERIMIENTOS JUDICIALES vs ELEMENTOS PERITADOS):', 14, chartY + 2);
+  const showCharts = options?.incluirGraficos !== false;
+  let tableStartY = cardY + cardHeight + 4;
 
-  const submodDist = [
-    { name: 'Requerimientos Judiciales', count: st.peritajes, color: [14, 116, 144] },
-    { name: 'Elementos Informáticos Peritados', count: st.elementosPeritados, color: [79, 70, 229] }
-  ];
+  if (showCharts) {
+    const chartY = tableStartY;
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8);
+    doc.setTextColor(30, 58, 138);
+    doc.text('DISTRIBUCIÓN OPERATIVA (REQUERIMIENTOS JUDICIALES vs ELEMENTOS PERITADOS):', 14, chartY + 2);
 
-  const totalCount = Math.max(st.total, 1);
-  const barStartX = 14;
-  const barTotalWidth = pageWidth - 28;
-  const barY = chartY + 4;
-  const barH = 5;
+    const submodDist = [
+      { name: 'Requerimientos Judiciales', count: st.peritajes, color: [14, 116, 144] },
+      { name: 'Elementos Informáticos Peritados', count: st.elementosPeritados, color: [79, 70, 229] }
+    ];
 
-  let accX = barStartX;
-  submodDist.forEach((s) => {
-    const fraction = s.count / totalCount;
-    const w = fraction * barTotalWidth;
-    if (w > 0.5) {
+    const totalCount = Math.max(st.total, 1);
+    const barStartX = 14;
+    const barTotalWidth = pageWidth - 28;
+    const barY = chartY + 4;
+    const barH = 5;
+
+    let accX = barStartX;
+    submodDist.forEach((s) => {
+      const fraction = s.count / totalCount;
+      const w = fraction * barTotalWidth;
+      if (w > 0.5) {
+        doc.setFillColor(s.color[0], s.color[1], s.color[2]);
+        doc.rect(accX, barY, w, barH, 'F');
+        accX += w;
+      }
+    });
+
+    const legendY = barY + barH + 3;
+    let legX = 14;
+    submodDist.forEach((s) => {
+      const pct = ((s.count / totalCount) * 100).toFixed(0);
       doc.setFillColor(s.color[0], s.color[1], s.color[2]);
-      doc.rect(accX, barY, w, barH, 'F');
-      accX += w;
-    }
-  });
+      doc.rect(legX, legendY - 2.5, 3, 3, 'F');
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(6.5);
+      doc.setTextColor(71, 85, 105);
+      const label = `${s.name}: ${s.count} (${pct}%)`;
+      doc.text(label, legX + 4.5, legendY);
+      legX += doc.getTextWidth(label) + 12;
+    });
 
-  const legendY = barY + barH + 3;
-  let legX = 14;
-  submodDist.forEach((s) => {
-    const pct = ((s.count / totalCount) * 100).toFixed(0);
-    doc.setFillColor(s.color[0], s.color[1], s.color[2]);
-    doc.rect(legX, legendY - 2.5, 3, 3, 'F');
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(6.5);
-    doc.setTextColor(71, 85, 105);
-    const label = `${s.name}: ${s.count} (${pct}%)`;
-    doc.text(label, legX + 4.5, legendY);
-    legX += doc.getTextWidth(label) + 12;
-  });
-
-  const tableStartY = legendY + 5;
+    tableStartY = legendY + 5;
+  }
 
   const defaultTareaCols = [
     { key: 'fecha', header: 'Fecha' },
@@ -2440,26 +2470,32 @@ export function generateTareasRealizadasReportDoc(
     { key: 'magnitud', header: 'Estado Pericial' }
   ];
 
-  const activeHeaders = (options?.visibleColumns
-    ? defaultTareaCols.filter((c) => options.visibleColumns![c.key] !== false)
-    : defaultTareaCols
-  ).map((c) => c.header);
+  const baseOrder = options?.columnOrder && options.columnOrder.length > 0
+    ? [
+        ...options.columnOrder.filter((k) => defaultTareaCols.some((c) => c.key === k)),
+        ...defaultTareaCols.map((c) => c.key).filter((k) => !options.columnOrder!.includes(k))
+      ]
+    : defaultTareaCols.map((c) => c.key);
+
+  const tareaMap = new Map(defaultTareaCols.map((c) => [c.key, c]));
+  const activeColKeys = baseOrder.filter((k) =>
+    options?.visibleColumns ? options.visibleColumns[k] !== false : true
+  );
+  const resolvedKeys = activeColKeys.length > 0 ? activeColKeys : ['fecha', 'titulo'];
+  const activeHeaders = resolvedKeys.map((k) => tareaMap.get(k)?.header || k);
 
   const tableBody = tasks.length > 0
     ? tasks.map((t) => {
-        const itemCols = [
-          { key: 'fecha', val: safeText(t.fecha, '-') },
-          { key: 'submodulo', val: safeText(t.submodulo, '-') },
-          { key: 'referencia', val: safeText(t.referencia, '-') },
-          { key: 'titulo', val: safeText(t.titulo, '-') },
-          { key: 'personalResponsable', val: safeText(t.personalResponsable, '-') },
-          { key: 'destinoOrganismo', val: safeText(t.destinoOrganismo, '-') },
-          { key: 'magnitud', val: safeText(t.magnitud, '-') }
-        ];
-        return (options?.visibleColumns
-          ? itemCols.filter((c) => options.visibleColumns![c.key] !== false)
-          : itemCols
-        ).map((c) => c.val);
+        const valMap: Record<string, string> = {
+          fecha: safeText(t.fecha, '-'),
+          submodulo: safeText(t.submodulo, '-'),
+          referencia: safeText(t.referencia, '-'),
+          titulo: safeText(t.titulo, '-'),
+          personalResponsable: safeText(t.personalResponsable, '-'),
+          destinoOrganismo: safeText(t.destinoOrganismo, '-'),
+          magnitud: safeText(t.magnitud, '-')
+        };
+        return resolvedKeys.map((k) => valMap[k] ?? '-');
       })
     : [[...activeHeaders.map(() => '-')]];
 
@@ -2480,15 +2516,6 @@ export function generateTareasRealizadasReportDoc(
       cellPadding: 2,
       overflow: 'linebreak',
       textColor: [30, 41, 59]
-    },
-    columnStyles: {
-      0: { cellWidth: 20, halign: 'center' },
-      1: { cellWidth: 34 },
-      2: { cellWidth: 32 },
-      3: { cellWidth: 'auto' },
-      4: { cellWidth: 36 },
-      5: { cellWidth: 36 },
-      6: { cellWidth: 26, halign: 'center' }
     }
   });
 
@@ -2507,4 +2534,129 @@ export function exportTareasRealizadasReportPDF(
 ) {
   const doc = generateTareasRealizadasReportDoc(config, tasks, stats, periodLabel, options);
   doc.save(`SISDIF_Tareas_Realizadas_${String(periodLabel || 'Periodo').replace(/[^a-zA-Z0-9]/g, '_')}_${new Date().toISOString().slice(0, 10)}.pdf`);
+}
+
+/* =========================================================================================
+   7. GENERADOR CONFIGURABLE GENÉRICO (Cualquier Módulo con Columnas y Gráficos Opcionales)
+   ========================================================================================= */
+
+export interface DynamicTableReportSpec {
+  reportTitle: string;
+  subtitle?: string;
+  columns: { key: string; label: string }[];
+  rows: Record<string, unknown>[];
+  incluirGraficos?: boolean;
+  paperSize?: SgpPaperSize;
+  orientation?: SgpOrientation;
+  donutTitle?: string;
+  donutCenterLabel?: string;
+  donutItems?: { label: string; value: number; color?: string }[];
+  barsTitle?: string;
+  barsItems?: { label: string; value: number; color?: string }[];
+  kpis?: { label: string; value: string | number }[];
+}
+
+export function generateDynamicTableReportDoc(
+  config: InstitutionalConfig | undefined,
+  spec: DynamicTableReportSpec
+): jsPDF {
+  const paperSize = spec.paperSize || 'a4';
+  const orientation = spec.orientation || 'landscape';
+  const doc = new jsPDF(orientation, 'mm', paperSize);
+  const pageWidth = doc.internal.pageSize.getWidth();
+
+  let currentY = drawSgpHeader(
+    doc,
+    config,
+    safeText(spec.reportTitle, 'REPORTE OFICIAL S.I.S.D.I.F.').toUpperCase(),
+    safeText(
+      spec.subtitle,
+      `Registros incluidos: ${spec.rows.length} • Emisión: ${new Date().toLocaleDateString('es-AR')} ${new Date().toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })} hs`
+    )
+  );
+
+  // Optional KPI bar
+  if (spec.kpis && spec.kpis.length > 0) {
+    const kpiCount = Math.min(4, spec.kpis.length);
+    const gap = 4;
+    const cardW = (pageWidth - 28 - gap * (kpiCount - 1)) / kpiCount;
+    const cardH = 13;
+    spec.kpis.slice(0, 4).forEach((k, idx) => {
+      const x = 14 + idx * (cardW + gap);
+      doc.setFillColor(248, 250, 252);
+      doc.setDrawColor(203, 213, 225);
+      doc.roundedRect(x, currentY, cardW, cardH, 1.8, 1.8, 'FD');
+      doc.setFillColor(30, 58, 138);
+      doc.roundedRect(x, currentY, 2.2, cardH, 1, 1, 'F');
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(6.2);
+      doc.setTextColor(100, 116, 139);
+      doc.text(safeText(k.label).toUpperCase().slice(0, 28), x + 4.5, currentY + 4.5);
+      doc.setFontSize(9.5);
+      doc.setTextColor(15, 23, 42);
+      doc.text(String(k.value ?? 0), x + 4.5, currentY + 10);
+    });
+    currentY += cardH + 4;
+  }
+
+  // Optional charts
+  if (spec.incluirGraficos !== false && spec.rows.length > 0) {
+    const donutData = (spec.donutItems || [])
+      .filter((d) => d.value > 0)
+      .map((d, i) => ({
+        label: d.label,
+        value: d.value,
+        color: d.color || PDF_CHART_PALETTE[i % PDF_CHART_PALETTE.length]
+      }));
+    const barsData = (spec.barsItems || [])
+      .filter((b) => b.value > 0)
+      .map((b, i) => ({
+        label: b.label,
+        value: b.value,
+        color: b.color || PDF_CHART_PALETTE[i % PDF_CHART_PALETTE.length]
+      }));
+
+    const donutImg = donutData.length > 0
+      ? renderDonutChartPng(spec.donutTitle || 'Distribución por Estado', donutData, spec.donutCenterLabel || 'TOTAL')
+      : null;
+    const barsImg = barsData.length > 0
+      ? renderHorizontalBarsPng(spec.barsTitle || 'Desglose por Categoría', barsData)
+      : null;
+
+    const contentW = pageWidth - 28;
+    const chartH = 38;
+    if (donutImg && barsImg) {
+      const halfW = (contentW - 4) / 2;
+      drawChartInBox(doc, donutImg, 14, currentY, halfW, chartH);
+      drawChartInBox(doc, barsImg, 14 + halfW + 4, currentY, halfW, chartH);
+      currentY += chartH + 5;
+    } else if (donutImg) {
+      drawChartInBox(doc, donutImg, 14, currentY, contentW * 0.55, chartH);
+      currentY += chartH + 5;
+    } else if (barsImg) {
+      drawChartInBox(doc, barsImg, 14, currentY, contentW, chartH);
+      currentY += chartH + 5;
+    }
+  }
+
+  const activeCols = spec.columns.length > 0 ? spec.columns : [{ key: 'id', label: 'Registro' }];
+  const headers = activeCols.map((c) => c.label);
+  const body = spec.rows.length > 0
+    ? spec.rows.map((r) => activeCols.map((c) => safeText(r[c.key], '-')))
+    : [[...headers.map(() => '-')]];
+
+  const isPortrait = orientation === 'portrait';
+  autoTable(doc, {
+    startY: currentY,
+    head: [headers],
+    body,
+    theme: 'grid',
+    headStyles: { fillColor: [30, 58, 138], textColor: 255, fontSize: isPortrait ? 6.5 : 7.2, fontStyle: 'bold' },
+    styles: { fontSize: isPortrait ? 5.8 : 6.6, cellPadding: isPortrait ? 1.5 : 2, overflow: 'linebreak' }
+  });
+
+  const finalY = (doc as any).lastAutoTable?.finalY || currentY + 30;
+  drawSgpSignatureBlock(doc, config, finalY + 8);
+  applySgpPageFooters(doc, config);
+  return doc;
 }

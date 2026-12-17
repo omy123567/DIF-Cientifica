@@ -33,8 +33,21 @@ import {
 } from '../../utils/sgpPdfGenerator';
 import { PdfPreviewModal } from '../common/PdfPreviewModal';
 import { TableColumnDef, TableColumnsSelector, useTableColumns } from '../common/TableColumnsSelector';
+import { ConfigurableReportModal, ConfigurableReportField } from '../common/ConfigurableReportModal';
 import { usePermissions } from '../../context/PermissionsContext';
 import { formatColorEstadoDisplay } from '../../utils/elementoFieldProfile';
+
+const TAREAS_REPORT_FIELDS: ConfigurableReportField[] = [
+  { key: 'fecha', label: 'Fecha', defaultVisible: true },
+  { key: 'categoria', label: 'Categoría', defaultVisible: true },
+  { key: 'tipo', label: 'Requerimiento / Elemento', defaultVisible: true },
+  { key: 'referencia', label: 'Expediente / Inf. Téc.', defaultVisible: true },
+  { key: 'titulo', label: 'Causa / Dispositivo', defaultVisible: true },
+  { key: 'descripcion', label: 'Detalle / Tarea Realizada', defaultVisible: false },
+  { key: 'personal', label: 'Perito / Responsable', defaultVisible: true },
+  { key: 'organismo', label: 'Juzgado / Destino', defaultVisible: false },
+  { key: 'magnitud', label: 'Estado', defaultVisible: true }
+];
 
 const TAREAS_COLUMNS: TableColumnDef[] = [
   { key: 'fecha', label: 'Fecha', defaultVisible: true },
@@ -180,6 +193,7 @@ export const TareasRealizadasModule: React.FC<TareasRealizadasModuleProps> = ({
   };
 
   const [selectedTask, setSelectedTask] = useState<OperationalTask | null>(null);
+  const [isReportModalOpen, setIsReportModalOpen] = useState(false);
   const [pdfPreviewBlob, setPdfPreviewBlob] = useState<{
     blob: Blob;
     title: string;
@@ -464,12 +478,23 @@ export const TareasRealizadasModule: React.FC<TareasRealizadasModuleProps> = ({
       magnitud: colCfg.isVisible('magnitud')
     };
 
+    const keyMap: Record<string, string> = {
+      fecha: 'fecha',
+      categoria: 'submodulo',
+      tipo: 'referencia',
+      titulo: 'titulo',
+      personal: 'personalResponsable',
+      organismo: 'destinoOrganismo',
+      magnitud: 'magnitud'
+    };
+    const columnOrder = colCfg.orderedKeys.map((k) => keyMap[k] || k);
+
     const doc = generateTareasRealizadasReportDoc(
       institutionalConfig,
       reportItems,
       pdfStats,
       periodLabel,
-      { orientation: 'landscape', paperSize: 'a4', visibleColumns: mappedVisCols }
+      { orientation: 'landscape', paperSize: 'a4', visibleColumns: mappedVisCols, columnOrder }
     );
 
     const blob = doc.output('blob');
@@ -480,43 +505,36 @@ export const TareasRealizadasModule: React.FC<TareasRealizadasModuleProps> = ({
     });
   };
 
-  const handleExportCSV = () => {
-    if (!perms.canExport) return;
-    const headers = [
-      'Fecha',
-      'Categoría',
-      'Requerimiento / Tipo de Elemento',
-      'Referencia / Expediente',
-      'Causa / Dispositivo',
-      'Descripción / Tarea Realizada',
-      'Perito / Efectivo Responsable',
-      'Juzgado / Destino',
-      'Estado'
-    ];
+  const reportRows = useMemo(() => {
+    return filteredTasks.map((t) => ({
+      fecha: t.fecha,
+      categoria: t.categoria,
+      tipo: t.tipoRequerimientoOTema,
+      referencia: t.referencia,
+      titulo: t.titulo,
+      descripcion: t.descripcion,
+      personal: t.personalResponsable,
+      organismo: t.destinoOrganismo,
+      magnitud: t.magnitud || t.estadoBadge
+    }));
+  }, [filteredTasks]);
 
-    const rows = filteredTasks.map((t) => [
-      t.fecha,
-      `"${t.categoria}"`,
-      `"${t.tipoRequerimientoOTema.replace(/"/g, '""')}"`,
-      `"${t.referencia.replace(/"/g, '""')}"`,
-      `"${t.titulo.replace(/"/g, '""')}"`,
-      `"${t.descripcion.replace(/"/g, '""')}"`,
-      `"${t.personalResponsable.replace(/"/g, '""')}"`,
-      `"${t.destinoOrganismo.replace(/"/g, '""')}"`,
-      `"${(t.magnitud || t.estadoBadge).replace(/"/g, '""')}"`
-    ]);
-
-    const csvContent = '\uFEFF' + [headers.join(';'), ...rows.map((r) => r.join(';'))].join('\r\n');
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `SISDIF_Tareas_Realizadas_${new Date().toISOString().slice(0, 10)}.csv`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-  };
+  const reportChartSummary = useMemo(() => ({
+    donutTitle: 'Distribución de Tareas',
+    donutCenterLabel: 'TAREAS',
+    donutItems: [
+      { label: 'Requerimientos', value: stats.requerimientos, color: '#2563EB' },
+      { label: 'Elementos Peritados', value: stats.elementos, color: '#4F46E5' }
+    ],
+    barsTitle: 'Tipos de Requerimiento',
+    barsItems: reqDistribution.slice(0, 6).map((r) => ({ label: r.name, value: r.count })),
+    kpis: [
+      { label: 'Total Tareas', value: stats.total },
+      { label: 'Requerimientos', value: stats.requerimientos },
+      { label: 'Elementos Peritados', value: stats.elementos },
+      { label: 'Concluidas', value: stats.requerimientosElevados + stats.elementosConcluidos }
+    ]
+  }), [stats, reqDistribution]);
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto pb-16">
@@ -546,21 +564,22 @@ export const TareasRealizadasModule: React.FC<TareasRealizadasModuleProps> = ({
           {perms.canExport && (
             <>
               <button
-                onClick={handleExportCSV}
+                type="button"
+                onClick={() => setIsReportModalOpen(true)}
                 className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 rounded-xl border border-emerald-200 dark:border-emerald-800 transition-colors shadow-xs"
-                title="Exportar planilla de tareas a Excel / CSV con formato UTF-8"
+                title="Configurar reporte en PDF, Excel, CSV o JSON con campos, gráficos y vista previa"
               >
                 <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
-                <span>Exportar Excel / CSV</span>
+                <span>Reportes (PDF / Excel)</span>
               </button>
 
               <button
                 onClick={handleGeneratePdf}
                 className="flex items-center gap-2 px-4 py-2.5 text-xs font-bold text-white bg-blue-600 hover:bg-blue-500 rounded-xl shadow-md transition-all active:scale-95"
-                title="Generar informe oficial policial con gráficos y cuadro de firmas"
+                title="Vista rápida de informe oficial policial con gráficos y cuadro de firmas"
               >
                 <Printer className="w-4 h-4 text-blue-200" />
-                <span>Reporte PDF con Gráficos</span>
+                <span>PDF Oficial</span>
               </button>
             </>
           )}
@@ -983,8 +1002,11 @@ export const TareasRealizadasModule: React.FC<TareasRealizadasModuleProps> = ({
             </span>
             <TableColumnsSelector
               columns={colCfg.columns}
+              orderedColumns={colCfg.orderedColumns}
               visibleKeys={colCfg.visibleKeys}
               onToggle={colCfg.toggleColumn}
+              onMoveColumn={colCfg.moveColumn}
+              onReorderColumns={colCfg.reorderColumns}
               onResetPrincipales={colCfg.setPrincipales}
               onShowAll={colCfg.showAll}
               isUsingPrincipales={colCfg.isUsingPrincipales}
@@ -996,20 +1018,23 @@ export const TareasRealizadasModule: React.FC<TareasRealizadasModuleProps> = ({
           <table className="w-full text-left text-xs text-slate-700 dark:text-slate-300">
             <thead className="sticky top-0 bg-slate-50 dark:bg-slate-800 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800 z-10">
               <tr>
-                {colCfg.isVisible('fecha') && <th className="p-3.5 text-center w-24 whitespace-nowrap">Fecha</th>}
-                {colCfg.isVisible('categoria') && <th className="p-3.5 whitespace-nowrap">Categoría</th>}
-                {colCfg.isVisible('tipo') && <th className="p-3.5 whitespace-nowrap">Requerimiento / Elemento</th>}
-                {colCfg.isVisible('titulo') && <th className="p-3.5 whitespace-nowrap">Causa / Dispositivo</th>}
-                {colCfg.isVisible('personal') && <th className="p-3.5 whitespace-nowrap">Perito / Responsable</th>}
-                {colCfg.isVisible('organismo') && <th className="p-3.5 whitespace-nowrap">Juzgado / Inf. Téc.</th>}
-                {colCfg.isVisible('magnitud') && <th className="p-3.5 text-center whitespace-nowrap">Estado</th>}
+                {colCfg.orderedVisibleColumns.map((col) => (
+                  <th
+                    key={col.key}
+                    className={`p-3.5 whitespace-nowrap ${
+                      col.key === 'fecha' ? 'text-center w-24' : col.key === 'magnitud' ? 'text-center' : ''
+                    }`}
+                  >
+                    {col.label}
+                  </th>
+                ))}
                 <th className="p-3.5 text-right w-16 whitespace-nowrap">Acción</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
               {filteredTasks.length === 0 ? (
                 <tr>
-                  <td colSpan={1 + colCfg.visibleCount} className="p-12 text-center text-slate-400">
+                  <td colSpan={1 + colCfg.orderedVisibleColumns.length} className="p-12 text-center text-slate-400">
                     <ClipboardCheck className="w-8 h-8 mx-auto mb-2 text-slate-300 dark:text-slate-600" />
                     <p className="font-semibold text-sm text-slate-600 dark:text-slate-400">
                       No se encontraron tareas registradas bajo los filtros seleccionados.
@@ -1026,68 +1051,75 @@ export const TareasRealizadasModule: React.FC<TareasRealizadasModuleProps> = ({
                     onClick={() => setSelectedTask(t)}
                     className="hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors cursor-pointer group"
                   >
-                    {colCfg.isVisible('fecha') && (
-                      <td className="p-3.5 text-center whitespace-nowrap font-mono text-[11px] text-slate-600 dark:text-slate-400">
-                        {t.fecha}
-                      </td>
-                    )}
-
-                    {colCfg.isVisible('categoria') && (
-                      <td className="p-3.5 whitespace-nowrap">
-                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
-                          t.categoriaKey === 'requerimiento'
-                            ? 'text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 border-blue-200 dark:border-blue-800'
-                            : 'text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60 border-indigo-200 dark:border-indigo-800'
-                        }`}>
-                          {t.categoria}
-                        </span>
-                      </td>
-                    )}
-
-                    {colCfg.isVisible('tipo') && (
-                      <td className="p-3.5 font-bold text-slate-900 dark:text-slate-100 whitespace-nowrap">
-                        {t.tipoRequerimientoOTema}
-                      </td>
-                    )}
-
-                    {colCfg.isVisible('titulo') && (
-                      <td className="p-3.5 max-w-sm">
-                        <div className="font-semibold text-slate-900 dark:text-white line-clamp-1 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
-                          {t.titulo}
-                        </div>
-                        <div className="text-[11px] text-slate-500 line-clamp-1 mt-0.5">
-                          {t.descripcion}
-                        </div>
-                      </td>
-                    )}
-
-                    {colCfg.isVisible('personal') && (
-                      <td className="p-3.5 font-medium text-slate-800 dark:text-slate-200 max-w-[150px] truncate" title={t.personalResponsable}>
-                        {t.personalResponsable}
-                      </td>
-                    )}
-
-                    {colCfg.isVisible('organismo') && (
-                      <td className="p-3.5 text-slate-600 dark:text-slate-400 max-w-[140px] truncate" title={t.destinoOrganismo}>
-                        {t.destinoOrganismo}
-                      </td>
-                    )}
-
-                    {colCfg.isVisible('magnitud') && (
-                      <td className="p-3.5 text-center whitespace-nowrap">
-                        <span
-                          className={`text-[11px] font-bold px-2 py-0.5 rounded-md ${
-                            t.estadoBadge === 'Exitoso'
-                              ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300'
-                              : t.estadoBadge === 'Fallido'
-                              ? 'bg-rose-100 text-rose-800 dark:bg-rose-950/70 dark:text-rose-300'
-                              : 'text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800'
-                          }`}
-                        >
-                          {t.magnitud || t.estadoBadge}
-                        </span>
-                      </td>
-                    )}
+                    {colCfg.orderedVisibleColumns.map((col) => {
+                      switch (col.key) {
+                        case 'fecha':
+                          return (
+                            <td key={col.key} className="p-3.5 text-center whitespace-nowrap font-mono text-[11px] text-slate-600 dark:text-slate-400">
+                              {t.fecha}
+                            </td>
+                          );
+                        case 'categoria':
+                          return (
+                            <td key={col.key} className="p-3.5 whitespace-nowrap">
+                              <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                                t.categoriaKey === 'requerimiento'
+                                  ? 'text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 border-blue-200 dark:border-blue-800'
+                                  : 'text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60 border-indigo-200 dark:border-indigo-800'
+                              }`}>
+                                {t.categoria}
+                              </span>
+                            </td>
+                          );
+                        case 'tipo':
+                          return (
+                            <td key={col.key} className="p-3.5 font-bold text-slate-900 dark:text-slate-100 whitespace-nowrap">
+                              {t.tipoRequerimientoOTema}
+                            </td>
+                          );
+                        case 'titulo':
+                          return (
+                            <td key={col.key} className="p-3.5 max-w-sm">
+                              <div className="font-semibold text-slate-900 dark:text-white line-clamp-1 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
+                                {t.titulo}
+                              </div>
+                              <div className="text-[11px] text-slate-500 line-clamp-1 mt-0.5">
+                                {t.descripcion}
+                              </div>
+                            </td>
+                          );
+                        case 'personal':
+                          return (
+                            <td key={col.key} className="p-3.5 font-medium text-slate-800 dark:text-slate-200 max-w-[150px] truncate" title={t.personalResponsable}>
+                              {t.personalResponsable}
+                            </td>
+                          );
+                        case 'organismo':
+                          return (
+                            <td key={col.key} className="p-3.5 text-slate-600 dark:text-slate-400 max-w-[140px] truncate" title={t.destinoOrganismo}>
+                              {t.destinoOrganismo}
+                            </td>
+                          );
+                        case 'magnitud':
+                          return (
+                            <td key={col.key} className="p-3.5 text-center whitespace-nowrap">
+                              <span
+                                className={`text-[11px] font-bold px-2 py-0.5 rounded-md ${
+                                  t.estadoBadge === 'Exitoso'
+                                    ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300'
+                                    : t.estadoBadge === 'Fallido'
+                                    ? 'bg-rose-100 text-rose-800 dark:bg-rose-950/70 dark:text-rose-300'
+                                    : 'text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800'
+                                }`}
+                              >
+                                {t.magnitud || t.estadoBadge}
+                              </span>
+                            </td>
+                          );
+                        default:
+                          return null;
+                      }
+                    })}
 
                     <td className="p-3.5 text-right whitespace-nowrap">
                       <button
@@ -1241,6 +1273,19 @@ export const TareasRealizadasModule: React.FC<TareasRealizadasModuleProps> = ({
           onClose={() => setPdfPreviewBlob(null)}
         />
       )}
+
+      <ConfigurableReportModal
+        isOpen={isReportModalOpen}
+        onClose={() => setIsReportModalOpen(false)}
+        title="Registro de Tareas Realizadas"
+        subtitle={`${filteredTasks.length} tareas filtradas (${stats.requerimientos} req. / ${stats.elementos} elem.)`}
+        filenameBase="SISDIF_Tareas_Realizadas"
+        sheetName="Tareas Realizadas"
+        config={institutionalConfig}
+        fields={TAREAS_REPORT_FIELDS}
+        rows={reportRows}
+        chartSummary={reportChartSummary}
+      />
     </div>
   );
 };

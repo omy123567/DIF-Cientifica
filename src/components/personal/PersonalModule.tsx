@@ -14,17 +14,28 @@ import {
   Cake,
   Calendar,
   IdCard,
-  ShieldAlert
+  ShieldAlert,
+  FileSpreadsheet
 } from 'lucide-react';
 import { Personal, DynamicCatalog, InstitutionalConfig, Expediente } from '../../types/sgp';
 import { PersonalFormModal, formatCumpleanosFromFecha } from './PersonalFormModal';
 import { ConfirmDialog } from '../common/ConfirmDialog';
 import { PersonalNominaPdfModal } from './PersonalNominaPdfModal';
 import { PersonalFichaPdfModal } from './PersonalFichaPdfModal';
+import { ConfigurableReportModal, ConfigurableReportField } from '../common/ConfigurableReportModal';
 import { exportPersonalAgrupadoTxt } from '../../utils/sgpBackupZip';
 import { sgpManager } from '../../db/dexieDb';
 import { usePermissions } from '../../context/PermissionsContext';
 import { TableColumnDef, TableColumnsSelector, useTableColumns } from '../common/TableColumnsSelector';
+
+const PERSONAL_REPORT_FIELDS: ConfigurableReportField[] = [
+  { key: 'jerarquia', label: 'Jerarquía', defaultVisible: true },
+  { key: 'apellidoNombre', label: 'Apellido y Nombre', defaultVisible: true },
+  { key: 'dni', label: 'D.N.I.', defaultVisible: true },
+  { key: 'fechaNacimiento', label: 'Fecha de Nacimiento', defaultVisible: true },
+  { key: 'cumpleanos', label: 'Cumpleaños', defaultVisible: true },
+  { key: 'vinculosPpi', label: 'Causas PPI Vinculadas', defaultVisible: false }
+];
 
 const PERSONAL_COLUMNS: TableColumnDef[] = [
   { key: 'jerarquia', label: 'Jerarquía', defaultVisible: true },
@@ -112,8 +123,9 @@ export const PersonalModule: React.FC<PersonalModuleProps> = ({
   const [viewingPersonDetails, setViewingPersonDetails] = useState<Personal | null>(null);
   const [deleteTargetId, setDeleteTargetId] = useState<number | null>(null);
 
-  // PDF Export Modals
+  // PDF & Configurable Export Modals
   const [isNominaModalOpen, setIsNominaModalOpen] = useState(false);
+  const [isReportModalOpen, setIsReportModalOpen] = useState(false);
   const [fichaModalTarget, setFichaModalTarget] = useState<{ person: Personal | null; mode: 'individual' | 'blank' } | null>(null);
 
   const jerarquias = catalogs.filter((c) => c.category === 'Jerarquias').map((c) => c.value);
@@ -206,6 +218,47 @@ export const PersonalModule: React.FC<PersonalModuleProps> = ({
     }).length;
   };
 
+  const reportRows = useMemo(() => {
+    return filteredPersonal.map((p) => {
+      const ppiCount = getPpiCountForPerson(p);
+      return {
+        jerarquia: p.jerarquia || '-',
+        apellidoNombre: p.apellidoNombre || '-',
+        dni: p.dni || 'S/D',
+        fechaNacimiento: p.fechaNacimiento || 'S/D',
+        cumpleanos: getDisplayCumpleanos(p),
+        vinculosPpi: ppiCount > 0 ? `${ppiCount} PPI` : 'Sin vínculos'
+      };
+    });
+  }, [filteredPersonal, expedientes]);
+
+  const reportChartSummary = useMemo(() => {
+    const byJer = new Map<string, number>();
+    filteredPersonal.forEach((p) => {
+      const j = p.jerarquia || 'Sin jerarquía';
+      byJer.set(j, (byJer.get(j) || 0) + 1);
+    });
+    const topBars = Array.from(byJer.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 6)
+      .map(([label, value]) => ({ label, value }));
+    return {
+      donutTitle: 'Cumpleaños del Mes',
+      donutCenterLabel: 'PERS.',
+      donutItems: [
+        { label: 'Cumplen este mes', value: birthdaysThisMonthCount, color: '#D97706' },
+        { label: 'Otros meses', value: Math.max(0, personalList.length - birthdaysThisMonthCount), color: '#2563EB' }
+      ],
+      barsTitle: 'Distribución por Jerarquía',
+      barsItems: topBars,
+      kpis: [
+        { label: 'Efectivos Filtrados', value: filteredPersonal.length },
+        { label: 'Total Nómina', value: personalList.length },
+        { label: 'Cumpleaños este mes', value: birthdaysThisMonthCount }
+      ]
+    };
+  }, [filteredPersonal, personalList.length, birthdaysThisMonthCount]);
+
   return (
     <div className="space-y-6">
       {/* Top Header & Actions Bar */}
@@ -254,6 +307,16 @@ export const PersonalModule: React.FC<PersonalModuleProps> = ({
 
           {perms.canExport && (
             <>
+              <button
+                type="button"
+                onClick={() => setIsReportModalOpen(true)}
+                className="flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 rounded-xl transition-colors border border-emerald-200 dark:border-emerald-800"
+                title="Configurar reporte en PDF, Excel, CSV o JSON con campos y vista previa"
+              >
+                <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
+                <span>Reportes (PDF / Excel)</span>
+              </button>
+
               <button
                 onClick={() => setIsNominaModalOpen(true)}
                 className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 hover:bg-blue-100 rounded-xl transition-colors border border-blue-200 dark:border-blue-900"
@@ -322,8 +385,11 @@ export const PersonalModule: React.FC<PersonalModuleProps> = ({
             {viewMode === 'table' && (
               <TableColumnsSelector
                 columns={colCfg.columns}
+                orderedColumns={colCfg.orderedColumns}
                 visibleKeys={colCfg.visibleKeys}
                 onToggle={colCfg.toggleColumn}
+                onMoveColumn={colCfg.moveColumn}
+                onReorderColumns={colCfg.reorderColumns}
                 onResetPrincipales={colCfg.setPrincipales}
                 onShowAll={colCfg.showAll}
                 isUsingPrincipales={colCfg.isUsingPrincipales}
@@ -558,12 +624,14 @@ export const PersonalModule: React.FC<PersonalModuleProps> = ({
             <table className="w-full text-left text-xs text-slate-700 dark:text-slate-300">
               <thead className="bg-slate-50 dark:bg-slate-800/80 text-[11px] font-bold text-slate-500 uppercase border-b border-slate-200 dark:border-slate-800">
                 <tr>
-                  {colCfg.isVisible('jerarquia') && <th className="px-4 py-3 whitespace-nowrap">Jerarquía</th>}
-                  {colCfg.isVisible('apellidoNombre') && <th className="px-3 py-3 whitespace-nowrap">Apellido y Nombre</th>}
-                  {colCfg.isVisible('dni') && <th className="px-3 py-3 whitespace-nowrap">D.N.I.</th>}
-                  {colCfg.isVisible('fechaNacimiento') && <th className="px-3 py-3 whitespace-nowrap">Fecha de Nacimiento</th>}
-                  {colCfg.isVisible('cumpleanos') && <th className="px-3 py-3 whitespace-nowrap">Cumpleaños</th>}
-                  {colCfg.isVisible('vinculosPpi') && <th className="px-3 py-3 whitespace-nowrap">Causas PPI</th>}
+                  {colCfg.orderedVisibleColumns.map((col, colIdx) => (
+                    <th
+                      key={col.key}
+                      className={`${colIdx === 0 ? 'px-4' : 'px-3'} py-3 whitespace-nowrap`}
+                    >
+                      {col.label}
+                    </th>
+                  ))}
                   <th className="px-4 py-3 text-right whitespace-nowrap">Acciones</th>
                 </tr>
               </thead>
@@ -576,55 +644,68 @@ export const PersonalModule: React.FC<PersonalModuleProps> = ({
 
                   return (
                     <tr key={person.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
-                      {colCfg.isVisible('jerarquia') && (
-                        <td className="px-4 py-3 text-blue-600 dark:text-blue-400 font-bold whitespace-nowrap">
-                          {person.jerarquia}
-                        </td>
-                      )}
-                      {colCfg.isVisible('apellidoNombre') && (
-                        <td className="px-3 py-3 font-bold text-slate-900 dark:text-white">
-                          {person.apellidoNombre}
-                        </td>
-                      )}
-                      {colCfg.isVisible('dni') && (
-                        <td className="px-3 py-3 font-mono tabular-nums whitespace-nowrap">
-                          {person.dni}
-                        </td>
-                      )}
-                      {colCfg.isVisible('fechaNacimiento') && (
-                        <td className="px-3 py-3 font-mono tabular-nums whitespace-nowrap">
-                          {person.fechaNacimiento || 'S/D'}
-                        </td>
-                      )}
-                      {colCfg.isVisible('cumpleanos') && (
-                        <td className="px-3 py-3 whitespace-nowrap">
-                          <span
-                            className={`inline-flex items-center gap-1.5 font-semibold ${
-                              isBirthdayThisMonth
-                                ? 'text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 px-2 py-0.5 rounded-lg'
-                                : 'text-slate-700 dark:text-slate-300'
-                            }`}
-                          >
-                            <Cake className="w-3.5 h-3.5 text-amber-500" />
-                            <span>{cumpleText}</span>
-                          </span>
-                        </td>
-                      )}
-                      {colCfg.isVisible('vinculosPpi') && (
-                        <td className="px-3 py-3 whitespace-nowrap">
-                          {ppiCount > 0 ? (
-                            <span
-                              onClick={() => onNavigateToPpi?.()}
-                              className="inline-flex items-center gap-1 text-[10px] font-bold text-purple-700 bg-purple-50 dark:bg-purple-950/60 px-2 py-0.5 rounded-md border border-purple-200 dark:border-purple-800 cursor-pointer hover:bg-purple-100"
-                            >
-                              <ShieldAlert className="w-3 h-3 text-purple-600" />
-                              <span>{ppiCount} PPI</span>
-                            </span>
-                          ) : (
-                            <span className="text-slate-400">-</span>
-                          )}
-                        </td>
-                      )}
+                      {colCfg.orderedVisibleColumns.map((col, colIdx) => {
+                        const pad = colIdx === 0 ? 'px-4' : 'px-3';
+                        switch (col.key) {
+                          case 'jerarquia':
+                            return (
+                              <td key={col.key} className={`${pad} py-3 text-blue-600 dark:text-blue-400 font-bold whitespace-nowrap`}>
+                                {person.jerarquia}
+                              </td>
+                            );
+                          case 'apellidoNombre':
+                            return (
+                              <td key={col.key} className={`${pad} py-3 font-bold text-slate-900 dark:text-white`}>
+                                {person.apellidoNombre}
+                              </td>
+                            );
+                          case 'dni':
+                            return (
+                              <td key={col.key} className={`${pad} py-3 font-mono tabular-nums whitespace-nowrap`}>
+                                {person.dni}
+                              </td>
+                            );
+                          case 'fechaNacimiento':
+                            return (
+                              <td key={col.key} className={`${pad} py-3 font-mono tabular-nums whitespace-nowrap`}>
+                                {person.fechaNacimiento || 'S/D'}
+                              </td>
+                            );
+                          case 'cumpleanos':
+                            return (
+                              <td key={col.key} className={`${pad} py-3 whitespace-nowrap`}>
+                                <span
+                                  className={`inline-flex items-center gap-1.5 font-semibold ${
+                                    isBirthdayThisMonth
+                                      ? 'text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 px-2 py-0.5 rounded-lg'
+                                      : 'text-slate-700 dark:text-slate-300'
+                                  }`}
+                                >
+                                  <Cake className="w-3.5 h-3.5 text-amber-500" />
+                                  <span>{cumpleText}</span>
+                                </span>
+                              </td>
+                            );
+                          case 'vinculosPpi':
+                            return (
+                              <td key={col.key} className={`${pad} py-3 whitespace-nowrap`}>
+                                {ppiCount > 0 ? (
+                                  <span
+                                    onClick={() => onNavigateToPpi?.()}
+                                    className="inline-flex items-center gap-1 text-[10px] font-bold text-purple-700 bg-purple-50 dark:bg-purple-950/60 px-2 py-0.5 rounded-md border border-purple-200 dark:border-purple-800 cursor-pointer hover:bg-purple-100"
+                                  >
+                                    <ShieldAlert className="w-3 h-3 text-purple-600" />
+                                    <span>{ppiCount} PPI</span>
+                                  </span>
+                                ) : (
+                                  <span className="text-slate-400">-</span>
+                                )}
+                              </td>
+                            );
+                          default:
+                            return null;
+                        }
+                      })}
                       <td className="px-4 py-3 text-right whitespace-nowrap">
                         <div className="flex items-center justify-end gap-1">
                           <button
@@ -807,6 +888,19 @@ export const PersonalModule: React.FC<PersonalModuleProps> = ({
         confirmText="Eliminar"
         onConfirm={handleDeletePerson}
         onClose={() => setDeleteTargetId(null)}
+      />
+
+      <ConfigurableReportModal
+        isOpen={isReportModalOpen}
+        onClose={() => setIsReportModalOpen(false)}
+        title="Nómina de Personal y Legajos"
+        subtitle={`${filteredPersonal.length} efectivos incluidos`}
+        filenameBase="SISDIF_Personal"
+        sheetName="Personal"
+        config={institutionalConfig}
+        fields={PERSONAL_REPORT_FIELDS}
+        rows={reportRows}
+        chartSummary={reportChartSummary}
       />
     </div>
   );

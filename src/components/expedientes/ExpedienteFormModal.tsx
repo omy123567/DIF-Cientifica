@@ -95,6 +95,10 @@ export const ExpedienteFormModal: React.FC<ExpedienteFormModalProps> = ({
   const [letrasOficio, setLetrasOficio] = useState('');
   const [hasDependencia, setHasDependencia] = useState(false);
   const [dependenciaSolicitante, setDependenciaSolicitante] = useState('');
+  const [showAddDependencia, setShowAddDependencia] = useState(false);
+  const [newDependenciaInput, setNewDependenciaInput] = useState('');
+  const [dependenciaAddError, setDependenciaAddError] = useState<string | null>(null);
+  const [localAddedDependencias, setLocalAddedDependencias] = useState<string[]>([]);
   const [juzgado, setJuzgado] = useState('');
   const [resumen, setResumen] = useState('');
   const [observaciones, setObservaciones] = useState('');
@@ -180,6 +184,26 @@ export const ExpedienteFormModal: React.FC<ExpedienteFormModalProps> = ({
     return ordered;
   }, [catalogs, localAddedReqs, tipoRequerimiento]);
 
+  const dependencias = useMemo(() => {
+    const combined = [...dependenciasCatalog, ...localAddedDependencias];
+    const seen = new Set<string>();
+    const ordered: string[] = [];
+    for (const item of combined) {
+      const clean = String(item ?? '').trim().replace(/\s+/g, ' ');
+      if (!clean) continue;
+      const norm = clean.toLowerCase();
+      if (!seen.has(norm)) {
+        seen.add(norm);
+        ordered.push(clean);
+      }
+    }
+    const currentClean = String(dependenciaSolicitante ?? '').trim().replace(/\s+/g, ' ');
+    if (currentClean && !seen.has(currentClean.toLowerCase())) {
+      ordered.push(currentClean);
+    }
+    return ordered.sort((a, b) => a.localeCompare(b, 'es'));
+  }, [dependenciasCatalog, localAddedDependencias, dependenciaSolicitante]);
+
   // PPI (Personal Policial Involucrado - múltiples efectivos)
   const makeEmptyPpiEntry = (defaultJer?: string): PersonalPolicialInvolucrado => ({
     id: `ppi-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
@@ -246,6 +270,9 @@ export const ExpedienteFormModal: React.FC<ExpedienteFormModalProps> = ({
     setNewOficioInput('');
     setShowAddReq(false);
     setNewReqInput('');
+    setShowAddDependencia(false);
+    setNewDependenciaInput('');
+    setDependenciaAddError(null);
 
     if (initialData) {
       const initAnio = String(initialData.anio ?? new Date().getFullYear());
@@ -470,6 +497,35 @@ export const ExpedienteFormModal: React.FC<ExpedienteFormModalProps> = ({
       handleTipoRequerimientoChange(resolved);
     } catch (err: any) {
       setFormError(err?.message || 'Error al guardar el nuevo tipo de requerimiento.');
+    }
+  };
+
+  const handleConfirmNewDependencia = async () => {
+    setDependenciaAddError(null);
+    const clean = newDependenciaInput.trim().replace(/\s+/g, ' ');
+    if (!clean) return;
+    const norm = clean.toLowerCase();
+    const existing = dependencias.find((d) => d.trim().replace(/\s+/g, ' ').toLowerCase() === norm);
+    if (existing) {
+      setDependenciaAddError(
+        `La dependencia "${existing}" ya se encuentra cargada (no distingue mayúsculas/minúsculas).`
+      );
+      return;
+    }
+    try {
+      await sgpManager.addDynamicCatalog({
+        category: 'Dependencia',
+        value: clean
+      });
+      setLocalAddedDependencias((prev) =>
+        prev.some((x) => x.trim().replace(/\s+/g, ' ').toLowerCase() === norm) ? prev : [...prev, clean]
+      );
+      setHasDependencia(true);
+      setDependenciaSolicitante(clean);
+      setShowAddDependencia(false);
+      setNewDependenciaInput('');
+    } catch (err: any) {
+      setDependenciaAddError(err?.message || 'No se pudo guardar la nueva dependencia.');
     }
   };
 
@@ -1008,24 +1064,81 @@ export const ExpedienteFormModal: React.FC<ExpedienteFormModalProps> = ({
             {isFaltaOficio ? (
               <div className="space-y-4 pt-2 border-t border-slate-200 dark:border-slate-800">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                      Dependencia <span className="text-rose-500 font-bold">*</span>
-                    </label>
-                    <input
-                      type="text"
-                      list="dependencia-solicitante-list"
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                        Dependencia <span className="text-rose-500 font-bold">*</span>
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowAddDependencia((v) => !v);
+                          setNewDependenciaInput('');
+                          setDependenciaAddError(null);
+                        }}
+                        className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-600 dark:text-blue-400 hover:underline"
+                      >
+                        <Plus className="w-3 h-3" />
+                        <span>{showAddDependencia ? 'Cerrar' : 'Agregar otra'}</span>
+                      </button>
+                    </div>
+                    <select
                       required
                       value={dependenciaSolicitante}
-                      onChange={(e) => setDependenciaSolicitante(e.target.value)}
-                      placeholder="Comisaría, Subcomisaría o Dependencia..."
+                      onChange={(e) => {
+                        if (e.target.value === '__ADD_NEW__') {
+                          setShowAddDependencia(true);
+                          setNewDependenciaInput('');
+                          setDependenciaAddError(null);
+                        } else {
+                          setShowAddDependencia(false);
+                          setDependenciaSolicitante(e.target.value);
+                        }
+                      }}
                       className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:outline-none"
-                    />
-                    <datalist id="dependencia-solicitante-list">
-                      {dependenciasCatalog.map((d, i) => (
-                        <option key={i} value={d} />
+                    >
+                      <option value="">Seleccionar Dependencia...</option>
+                      {dependencias.map((d, i) => (
+                        <option key={i} value={d}>{d}</option>
                       ))}
-                    </datalist>
+                      <option value="__ADD_NEW__">+ Agregar nueva Dependencia...</option>
+                    </select>
+                    {showAddDependencia && (
+                      <div className="space-y-1.5 p-2 rounded-lg bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-900/60">
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            type="text"
+                            value={newDependenciaInput}
+                            onChange={(e) => {
+                              setNewDependenciaInput(e.target.value);
+                              if (dependenciaAddError) setDependenciaAddError(null);
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                handleConfirmNewDependencia();
+                              }
+                            }}
+                            placeholder="Nueva Dependencia / Comisaría..."
+                            autoFocus
+                            className="flex-1 min-w-0 px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                          />
+                          <button
+                            type="button"
+                            onClick={handleConfirmNewDependencia}
+                            disabled={!newDependenciaInput.trim()}
+                            className="px-2.5 py-1.5 text-xs font-bold rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white"
+                          >
+                            Agregar
+                          </button>
+                        </div>
+                        {dependenciaAddError && (
+                          <p className="text-[11px] font-semibold text-rose-600 dark:text-rose-400">
+                            {dependenciaAddError}
+                          </p>
+                        )}
+                      </div>
+                    )}
                   </div>
 
                   <div>
@@ -1295,42 +1408,106 @@ export const ExpedienteFormModal: React.FC<ExpedienteFormModalProps> = ({
                       : 'border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/40'
                   }`}
                 >
-                  <label className="flex items-center gap-2 cursor-pointer select-none">
-                    <input
-                      type="checkbox"
-                      checked={isFaltaOficio || hasDependencia}
-                      disabled={isFaltaOficio}
-                      onChange={(e) => {
-                        if (isFaltaOficio) return;
-                        const checked = e.target.checked;
-                        setHasDependencia(checked);
-                        if (!checked) setDependenciaSolicitante('');
-                      }}
-                      className="rounded border-slate-400 text-blue-600 focus:ring-blue-500 w-4 h-4 disabled:opacity-80"
-                    />
-                    <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
-                      Dependencia {isFaltaOficio && <span className="text-rose-500 font-bold">*</span>}
-                    </span>
-                  </label>
-                  <input
-                    type="text"
-                    list="dependencia-solicitante-list"
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="flex items-center gap-2 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={isFaltaOficio || hasDependencia}
+                        disabled={isFaltaOficio}
+                        onChange={(e) => {
+                          if (isFaltaOficio) return;
+                          const checked = e.target.checked;
+                          setHasDependencia(checked);
+                          if (!checked) {
+                            setDependenciaSolicitante('');
+                            setShowAddDependencia(false);
+                            setDependenciaAddError(null);
+                          }
+                        }}
+                        className="rounded border-slate-400 text-blue-600 focus:ring-blue-500 w-4 h-4 disabled:opacity-80"
+                      />
+                      <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
+                        Dependencia {isFaltaOficio && <span className="text-rose-500 font-bold">*</span>}
+                      </span>
+                    </label>
+                    {(isFaltaOficio || hasDependencia) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowAddDependencia((v) => !v);
+                          setNewDependenciaInput('');
+                          setDependenciaAddError(null);
+                        }}
+                        className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-600 dark:text-blue-400 hover:underline"
+                      >
+                        <Plus className="w-3 h-3" />
+                        <span>{showAddDependencia ? 'Cerrar' : 'Agregar otra'}</span>
+                      </button>
+                    )}
+                  </div>
+                  <select
                     disabled={!isFaltaOficio && !hasDependencia}
                     required={isFaltaOficio}
                     value={dependenciaSolicitante}
-                    onChange={(e) => setDependenciaSolicitante(e.target.value)}
-                    placeholder={
-                      isFaltaOficio || hasDependencia
-                        ? 'Comisaría, Subcomisaría o Dependencia...'
-                        : 'Marque el check para habilitar'
-                    }
+                    onChange={(e) => {
+                      if (e.target.value === '__ADD_NEW__') {
+                        setShowAddDependencia(true);
+                        setNewDependenciaInput('');
+                        setDependenciaAddError(null);
+                      } else {
+                        setShowAddDependencia(false);
+                        setDependenciaSolicitante(e.target.value);
+                      }
+                    }}
                     className="w-full px-3 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white disabled:opacity-50 disabled:cursor-not-allowed"
-                  />
-                  <datalist id="dependencia-solicitante-list">
-                    {dependenciasCatalog.map((d, i) => (
-                      <option key={i} value={d} />
+                  >
+                    <option value="">
+                      {isFaltaOficio || hasDependencia
+                        ? 'Seleccionar Dependencia / Comisaría...'
+                        : 'Marque el check para habilitar'}
+                    </option>
+                    {dependencias.map((d, i) => (
+                      <option key={i} value={d}>{d}</option>
                     ))}
-                  </datalist>
+                    {(isFaltaOficio || hasDependencia) && (
+                      <option value="__ADD_NEW__">+ Agregar nueva Dependencia...</option>
+                    )}
+                  </select>
+                  {showAddDependencia && (isFaltaOficio || hasDependencia) && (
+                    <div className="space-y-1.5 pt-1">
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="text"
+                          value={newDependenciaInput}
+                          onChange={(e) => {
+                            setNewDependenciaInput(e.target.value);
+                            if (dependenciaAddError) setDependenciaAddError(null);
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              handleConfirmNewDependencia();
+                            }
+                          }}
+                          placeholder="Nueva Dependencia / Comisaría..."
+                          className="flex-1 min-w-0 px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                        />
+                        <button
+                          type="button"
+                          onClick={handleConfirmNewDependencia}
+                          disabled={!newDependenciaInput.trim()}
+                          className="px-2.5 py-1.5 text-xs font-bold bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white rounded-lg"
+                        >
+                          Agregar
+                        </button>
+                      </div>
+                      {dependenciaAddError && (
+                        <p className="text-[11px] font-semibold text-rose-600 dark:text-rose-400">
+                          {dependenciaAddError}
+                        </p>
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 <div>

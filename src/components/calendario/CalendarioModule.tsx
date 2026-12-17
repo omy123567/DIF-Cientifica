@@ -6,6 +6,7 @@ import {
   Clock,
   Cpu,
   ExternalLink,
+  FileCheck2,
   FileText,
   Filter,
   List,
@@ -1304,9 +1305,22 @@ export const CalendarioModule: React.FC<CalendarioModuleProps> = ({
               )}
             </div>
 
-            <div className="px-5 py-3.5 bg-slate-50 dark:bg-slate-950/60 border-t border-slate-200 dark:border-slate-800 flex items-center justify-end gap-2">
+            <div className="px-5 py-3.5 bg-slate-50 dark:bg-slate-950/60 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-end gap-2">
               {onNavigate && (
                 <>
+                  {(selectedEvent.kind === 'PERICIA' || Boolean(selectedEvent.informeTecnicoNro)) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedEvent(null);
+                        onNavigate('informes_tecnicos');
+                      }}
+                      className="px-3 py-1.5 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50 dark:bg-indigo-950/50 text-xs font-semibold text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                    >
+                      <FileCheck2 className="w-3.5 h-3.5" />
+                      Ir a Informes Técnicos
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => {

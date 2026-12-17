@@ -26,7 +26,10 @@ import { TareasRealizadasModule } from './components/tareas/TareasRealizadasModu
 import { OfflineIndicator } from './components/pwa/OfflineIndicator';
 import { CustomModuleView } from './components/common/CustomModuleView';
 import { AuditoriaModule } from './components/auditoria/AuditoriaModule';
+import { InformesTecnicosModule } from './components/informes/InformesTecnicosModule';
 import { PermissionsProvider, resolveUserPermissions } from './context/PermissionsContext';
+import { getExpedienteDeadlineStatus } from './utils/deadlineHelper';
+import { getInformeTecnicoSerie } from './utils/informeTecnicoHelper';
 
 import {
   SgpBackupData,
@@ -447,17 +450,19 @@ export default function App() {
     );
   }
 
-  const totalTareasCount =
-    filteredData.expedientes.length +
-    (filteredData.elementosPeritados?.length || 0) +
-    foliosCount;
+  const diasParaInfCfg = institutionalConfig?.diasParaInforme ?? 10;
+  const diasAlertaCfg = institutionalConfig?.diasAlertaProximo ?? 3;
 
-  const ppiExpedientesCount = filteredData.expedientes.filter((e) => {
+  const urgentExpedientesCount = filteredData.expedientes.filter((e) => {
+    let custom: any = {};
     try {
-      return JSON.parse(e.customFieldsJson).isPPI;
-    } catch {
+      custom = e.customFieldsJson ? JSON.parse(e.customFieldsJson) : {};
+    } catch {}
+    if (custom.condicionElevacion === 'Entregado' || e.estado === 'Elevado' || e.estado === 'Archivado') {
       return false;
     }
+    const dl = getExpedienteDeadlineStatus(e, diasParaInfCfg, diasAlertaCfg);
+    return dl.kind === 'overdue' || dl.kind === 'upcoming';
   }).length;
 
   const sinOficioCount = filteredData.expedientes.filter((e) => {
@@ -468,14 +473,37 @@ export default function App() {
     }
   }).length;
 
+  const pendingElementosCount = (filteredData.elementosPeritados || []).filter((el) => {
+    const est = el.estadoPericia || 'Pendiente';
+    return est === 'Pendiente' || est === 'En Proceso';
+  }).length;
+
+  const pendingInformesCount = filteredData.expedientes.filter((e) => {
+    let custom: any = {};
+    try {
+      custom = e.customFieldsJson ? JSON.parse(e.customFieldsJson) : {};
+    } catch {}
+    const requiresInf = Boolean(
+      custom.informeTecnicoNro ||
+        custom.informeTecnicoSerie ||
+        getInformeTecnicoSerie(e.tipoRequerimiento)
+    );
+    if (!requiresInf) return false;
+    if (e.estado === 'Elevado' || e.estado === 'Archivado' || custom.condicionElevacion === 'Entregado') {
+      return false;
+    }
+    return true;
+  }).length;
+
   const counts = {
-    tareas: totalTareasCount,
-    expedientes: filteredData.expedientes.length,
+    tareas: 0,
+    expedientes: urgentExpedientesCount,
     sin_oficio: sinOficioCount,
-    elementos: filteredData.elementosPeritados?.length || 0,
-    numerario: foliosCount,
-    ppi: ppiExpedientesCount,
-    personal: filteredData.personal.length
+    elementos: pendingElementosCount,
+    informes_tecnicos: pendingInformesCount,
+    numerario: 0,
+    ppi: 0,
+    personal: 0
   };
 
   const perms = resolveUserPermissions(currentUser);
@@ -606,6 +634,18 @@ export default function App() {
             />
           )}
 
+          {currentModule === 'informes_tecnicos' && (
+            <InformesTecnicosModule
+              expedientes={filteredData.expedientes}
+              elementosPeritados={filteredData.elementosPeritados || []}
+              personalList={filteredData.personal}
+              catalogs={filteredData.dynamicCatalogs}
+              institutionalConfig={institutionalConfig}
+              onRefresh={refreshData}
+              onNavigate={(mod) => setCurrentModule(mod)}
+            />
+          )}
+
           {currentModule === 'calendario' && (
             <CalendarioModule
               expedientes={filteredData.expedientes}
@@ -674,11 +714,12 @@ export default function App() {
             />
           )}
 
-          {currentModule === 'usuarios' && (
+          {(currentModule === 'usuarios' || currentModule === 'roles') && (
             <UsersManagementModule
               currentUser={currentUser}
               delegaciones={delegaciones}
               onRefresh={refreshData}
+              initialTab={currentModule === 'roles' ? 'roles' : 'users'}
             />
           )}
 
@@ -696,6 +737,7 @@ export default function App() {
             'expedientes',
             'sin_oficio',
             'elementos',
+            'informes_tecnicos',
             'calendario',
             'numerario',
             'ppi',
@@ -704,6 +746,7 @@ export default function App() {
             'catalogos',
             'respaldos',
             'usuarios',
+            'roles',
             'auditoria'
           ].includes(currentModule) === false && (
             <CustomModuleView

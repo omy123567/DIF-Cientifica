@@ -5,17 +5,31 @@ import {
   Search,
   Calendar,
   RefreshCw,
-  Download,
+  FileSpreadsheet,
   Trash2,
   Eye,
   X,
   ArrowUpDown,
   Lock
 } from 'lucide-react';
-import { saveAs } from 'file-saver';
-import { AuditCategory, AuditLogEntry, SisPolUser, SisPolDelegacion } from '../../types/sgp';
+import { AuditCategory, AuditLogEntry, InstitutionalConfig, SisPolUser, SisPolDelegacion } from '../../types/sgp';
 import { apiFetch } from '../../db/dexieDb';
+import { initialInstitutionalConfig } from '../../db/sgpInitialData';
 import { TableColumnDef, TableColumnsSelector, useTableColumns } from '../common/TableColumnsSelector';
+import { ConfigurableReportModal, ConfigurableReportField } from '../common/ConfigurableReportModal';
+
+const AUDITORIA_REPORT_FIELDS: ConfigurableReportField[] = [
+  { key: 'fechaDia', label: 'Fecha', defaultVisible: true },
+  { key: 'hora', label: 'Hora', defaultVisible: true },
+  { key: 'categoria', label: 'Categoría', defaultVisible: true },
+  { key: 'operacion', label: 'Operación', defaultVisible: true },
+  { key: 'modulo', label: 'Módulo', defaultVisible: true },
+  { key: 'descripcion', label: 'Detalle de la Acción', defaultVisible: true },
+  { key: 'usuario', label: 'Usuario', defaultVisible: true },
+  { key: 'usuarioRol', label: 'Rol', defaultVisible: false },
+  { key: 'entidad', label: 'Entidad / ID', defaultVisible: false },
+  { key: 'ipAddress', label: 'IP Origen', defaultVisible: false }
+];
 
 const AUDITORIA_COLUMNS: TableColumnDef[] = [
   { key: 'fechaHora', label: 'Fecha y Hora', defaultVisible: true },
@@ -30,6 +44,7 @@ const AUDITORIA_COLUMNS: TableColumnDef[] = [
 interface AuditoriaModuleProps {
   currentUser: SisPolUser;
   delegaciones: SisPolDelegacion[];
+  institutionalConfig?: InstitutionalConfig;
 }
 
 interface AuditResponse {
@@ -82,7 +97,8 @@ function formatDateInput(d: Date): string {
 
 export const AuditoriaModule: React.FC<AuditoriaModuleProps> = ({
   currentUser,
-  delegaciones
+  delegaciones,
+  institutionalConfig = initialInstitutionalConfig
 }) => {
   const isSuperuser = currentUser.rol === 'superusuario';
   const colCfg = useTableColumns('auditoria', AUDITORIA_COLUMNS);
@@ -110,8 +126,9 @@ export const AuditoriaModule: React.FC<AuditoriaModuleProps> = ({
   const [searchTerm, setSearchTerm] = useState<string>('');
   const [orderDir, setOrderDir] = useState<'DESC' | 'ASC'>('DESC');
 
-  // Detail modal
+  // Detail & Report modal
   const [selectedEntry, setSelectedEntry] = useState<AuditLogEntry | null>(null);
+  const [isReportModalOpen, setIsReportModalOpen] = useState(false);
 
   const fetchAuditLogs = useCallback(async () => {
     if (!isSuperuser) {
@@ -194,34 +211,49 @@ export const AuditoriaModule: React.FC<AuditoriaModuleProps> = ({
     }
   };
 
-  const handleExportCsv = () => {
-    if (logs.length === 0) return;
-    const headers = ['ID', 'Fecha', 'Hora', 'Timestamp', 'Categoría', 'Operación', 'Módulo', 'Entidad', 'ID Entidad', 'Descripción', 'Usuario', 'Nombre', 'Rol', 'Delegación', 'IP'];
-    const escapeCell = (v: any) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-    const rows = logs.map((l) => {
-      const del = delegaciones.find((d) => d.id === l.delegacionId);
-      return [
-        l.id,
-        l.fechaDia,
-        l.hora,
-        l.timestamp,
-        l.categoria,
-        l.operacion,
-        l.modulo,
-        l.entidad || '',
-        l.entidadId || '',
-        l.descripcion,
-        l.usuario,
-        l.usuarioNombre || '',
-        l.usuarioRol || '',
-        del ? `${del.codigo} - ${del.ciudad}` : String(l.delegacionId || ''),
-        l.ipAddress || ''
-      ].map(escapeCell).join(',');
-    });
-    const csv = '\uFEFF' + [headers.map(escapeCell).join(','), ...rows].join('\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
-    saveAs(blob, `auditoria_trazabilidad_${formatDateInput(new Date())}.csv`);
-  };
+  const reportRows = useMemo(() => {
+    return logs.map((l) => ({
+      fechaDia: l.fechaDia,
+      hora: l.hora,
+      categoria: CATEGORY_LABELS[l.categoria]?.label || l.categoria,
+      operacion: l.operacion,
+      modulo: l.modulo,
+      descripcion: l.descripcion,
+      usuario: l.usuario,
+      usuarioRol: l.usuarioRol || '-',
+      entidad: l.entidad ? `${l.entidad}${l.entidadId ? ` #${l.entidadId}` : ''}` : '-',
+      ipAddress: l.ipAddress || 'local'
+    }));
+  }, [logs]);
+
+  const reportChartSummary = useMemo(() => ({
+    donutTitle: 'Eventos por Categoría',
+    donutCenterLabel: 'LOGS',
+    donutItems: [
+      { label: 'Accesos', value: stats.ACCESO || 0, color: '#0284C7' },
+      { label: 'Altas / Creación', value: stats.CREACION || 0, color: '#059669' },
+      { label: 'Modificaciones', value: stats.MODIFICACION || 0, color: '#4F46E5' },
+      { label: 'Eliminaciones', value: stats.ELIMINACION || 0, color: '#E11D48' },
+      {
+        label: 'Seguridad / Respaldo',
+        value: (stats.RESETEO || 0) + (stats.SEGURIDAD || 0) + (stats.RESPALDO || 0),
+        color: '#D97706'
+      }
+    ],
+    barsTitle: 'Resumen del Período',
+    barsItems: [
+      { label: 'Accesos', value: stats.ACCESO || 0 },
+      { label: 'Altas', value: stats.CREACION || 0 },
+      { label: 'Modificaciones', value: stats.MODIFICACION || 0 },
+      { label: 'Eliminaciones', value: stats.ELIMINACION || 0 }
+    ],
+    kpis: [
+      { label: 'Total Registros', value: logs.length },
+      { label: 'Accesos', value: stats.ACCESO || 0 },
+      { label: 'Modificaciones', value: stats.MODIFICACION || 0 },
+      { label: 'Eliminaciones', value: stats.ELIMINACION || 0 }
+    ]
+  }), [logs.length, stats]);
 
   const parsedSelectedDetails = useMemo(() => {
     if (!selectedEntry?.detallesJson) return null;
@@ -295,12 +327,13 @@ export const AuditoriaModule: React.FC<AuditoriaModuleProps> = ({
 
           <button
             type="button"
-            onClick={handleExportCsv}
+            onClick={() => setIsReportModalOpen(true)}
             disabled={logs.length === 0}
             className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-500 disabled:opacity-40 rounded-lg transition-colors"
+            title="Configurar reporte en PDF, Excel, CSV o JSON con campos y vista previa"
           >
-            <Download className="w-3.5 h-3.5" />
-            <span>Exportar CSV</span>
+            <FileSpreadsheet className="w-3.5 h-3.5" />
+            <span>Reportes (PDF / Excel)</span>
           </button>
         </div>
       </div>
@@ -374,8 +407,11 @@ export const AuditoriaModule: React.FC<AuditoriaModuleProps> = ({
           <div className="flex items-center gap-2.5 text-xs flex-wrap">
             <TableColumnsSelector
               columns={colCfg.columns}
+              orderedColumns={colCfg.orderedColumns}
               visibleKeys={colCfg.visibleKeys}
               onToggle={colCfg.toggleColumn}
+              onMoveColumn={colCfg.moveColumn}
+              onReorderColumns={colCfg.reorderColumns}
               onResetPrincipales={colCfg.setPrincipales}
               onShowAll={colCfg.showAll}
               isUsingPrincipales={colCfg.isUsingPrincipales}
@@ -501,13 +537,11 @@ export const AuditoriaModule: React.FC<AuditoriaModuleProps> = ({
             <table className="w-full text-left text-xs text-slate-700 dark:text-slate-300">
               <thead className="bg-slate-50 dark:bg-slate-800/80 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
                 <tr>
-                  {colCfg.isVisible('fechaHora') && <th className="py-3 px-4 whitespace-nowrap">Fecha y Hora</th>}
-                  {colCfg.isVisible('categoria') && <th className="py-3 px-4 whitespace-nowrap">Categoría</th>}
-                  {colCfg.isVisible('operacionModulo') && <th className="py-3 px-4 whitespace-nowrap">Operación / Módulo</th>}
-                  {colCfg.isVisible('descripcion') && <th className="py-3 px-4 whitespace-nowrap">Detalle de la Acción</th>}
-                  {colCfg.isVisible('entidad') && <th className="py-3 px-4 whitespace-nowrap">Entidad / ID</th>}
-                  {colCfg.isVisible('usuario') && <th className="py-3 px-4 whitespace-nowrap">Usuario / Rol</th>}
-                  {colCfg.isVisible('ip') && <th className="py-3 px-4 whitespace-nowrap">IP Origen</th>}
+                  {colCfg.orderedVisibleColumns.map((col) => (
+                    <th key={col.key} className="py-3 px-4 whitespace-nowrap">
+                      {col.label}
+                    </th>
+                  ))}
                   <th className="py-3 px-4 text-right whitespace-nowrap">Inspección</th>
                 </tr>
               </thead>
@@ -519,61 +553,74 @@ export const AuditoriaModule: React.FC<AuditoriaModuleProps> = ({
                   };
                   return (
                     <tr key={entry.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors">
-                      {colCfg.isVisible('fechaHora') && (
-                        <td className="py-3 px-4 whitespace-nowrap font-mono tabular-nums">
-                          <div className="font-semibold text-slate-900 dark:text-white">{entry.fechaDia}</div>
-                          <div className="text-[11px] text-slate-400">{entry.hora}</div>
-                        </td>
-                      )}
-                      {colCfg.isVisible('categoria') && (
-                        <td className="py-3 px-4 whitespace-nowrap">
-                          <span className={`inline-block px-2 py-0.5 text-[11px] font-semibold rounded border ${cat.tone}`}>
-                            {cat.label}
-                          </span>
-                        </td>
-                      )}
-                      {colCfg.isVisible('operacionModulo') && (
-                        <td className="py-3 px-4">
-                          <div className="font-mono text-[11px] font-bold text-slate-900 dark:text-slate-100">
-                            {entry.operacion}
-                          </div>
-                          <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                            {entry.modulo}
-                          </div>
-                        </td>
-                      )}
-                      {colCfg.isVisible('descripcion') && (
-                        <td className="py-3 px-4 max-w-md">
-                          <div className="text-slate-800 dark:text-slate-200 line-clamp-2">
-                            {entry.descripcion}
-                          </div>
-                          {!colCfg.isVisible('entidad') && entry.entidadId && (
-                            <span className="text-[10px] font-mono text-slate-400">
-                              {entry.entidad} #{entry.entidadId}
-                            </span>
-                          )}
-                        </td>
-                      )}
-                      {colCfg.isVisible('entidad') && (
-                        <td className="py-3 px-4 whitespace-nowrap font-mono text-[11px] text-slate-600 dark:text-slate-400">
-                          {entry.entidad ? `${entry.entidad}${entry.entidadId ? ` #${entry.entidadId}` : ''}` : '-'}
-                        </td>
-                      )}
-                      {colCfg.isVisible('usuario') && (
-                        <td className="py-3 px-4 whitespace-nowrap">
-                          <div className="font-mono font-semibold text-slate-900 dark:text-white">
-                            {entry.usuario}
-                          </div>
-                          <div className="text-[11px] text-slate-500">
-                            {entry.usuarioRol || 'Sin rol'}
-                          </div>
-                        </td>
-                      )}
-                      {colCfg.isVisible('ip') && (
-                        <td className="py-3 px-4 whitespace-nowrap font-mono text-[11px] text-slate-500 dark:text-slate-400">
-                          {entry.ipAddress || 'local'}
-                        </td>
-                      )}
+                      {colCfg.orderedVisibleColumns.map((col) => {
+                        switch (col.key) {
+                          case 'fechaHora':
+                            return (
+                              <td key={col.key} className="py-3 px-4 whitespace-nowrap font-mono tabular-nums">
+                                <div className="font-semibold text-slate-900 dark:text-white">{entry.fechaDia}</div>
+                                <div className="text-[11px] text-slate-400">{entry.hora}</div>
+                              </td>
+                            );
+                          case 'categoria':
+                            return (
+                              <td key={col.key} className="py-3 px-4 whitespace-nowrap">
+                                <span className={`inline-block px-2 py-0.5 text-[11px] font-semibold rounded border ${cat.tone}`}>
+                                  {cat.label}
+                                </span>
+                              </td>
+                            );
+                          case 'operacionModulo':
+                            return (
+                              <td key={col.key} className="py-3 px-4">
+                                <div className="font-mono text-[11px] font-bold text-slate-900 dark:text-slate-100">
+                                  {entry.operacion}
+                                </div>
+                                <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                                  {entry.modulo}
+                                </div>
+                              </td>
+                            );
+                          case 'descripcion':
+                            return (
+                              <td key={col.key} className="py-3 px-4 max-w-md">
+                                <div className="text-slate-800 dark:text-slate-200 line-clamp-2">
+                                  {entry.descripcion}
+                                </div>
+                                {!colCfg.isVisible('entidad') && entry.entidadId && (
+                                  <span className="text-[10px] font-mono text-slate-400">
+                                    {entry.entidad} #{entry.entidadId}
+                                  </span>
+                                )}
+                              </td>
+                            );
+                          case 'entidad':
+                            return (
+                              <td key={col.key} className="py-3 px-4 whitespace-nowrap font-mono text-[11px] text-slate-600 dark:text-slate-400">
+                                {entry.entidad ? `${entry.entidad}${entry.entidadId ? ` #${entry.entidadId}` : ''}` : '-'}
+                              </td>
+                            );
+                          case 'usuario':
+                            return (
+                              <td key={col.key} className="py-3 px-4 whitespace-nowrap">
+                                <div className="font-mono font-semibold text-slate-900 dark:text-white">
+                                  {entry.usuario}
+                                </div>
+                                <div className="text-[11px] text-slate-500">
+                                  {entry.usuarioRol || 'Sin rol'}
+                                </div>
+                              </td>
+                            );
+                          case 'ip':
+                            return (
+                              <td key={col.key} className="py-3 px-4 whitespace-nowrap font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                                {entry.ipAddress || 'local'}
+                              </td>
+                            );
+                          default:
+                            return null;
+                        }
+                      })}
                       <td className="py-3 px-4 text-right whitespace-nowrap">
                         <button
                           type="button"
@@ -664,6 +711,19 @@ export const AuditoriaModule: React.FC<AuditoriaModuleProps> = ({
           </div>
         </div>
       )}
+
+      <ConfigurableReportModal
+        isOpen={isReportModalOpen}
+        onClose={() => setIsReportModalOpen(false)}
+        title="Auditoría y Trazabilidad de Acciones"
+        subtitle={`${logs.length} eventos registrados (${fechaDesde} a ${fechaHasta})`}
+        filenameBase="SISDIF_Auditoria_Trazabilidad"
+        sheetName="Auditoría"
+        config={institutionalConfig}
+        fields={AUDITORIA_REPORT_FIELDS}
+        rows={reportRows}
+        chartSummary={reportChartSummary}
+      />
     </div>
   );
 };

@@ -33,7 +33,8 @@ import {
   FolderPlus,
   Edit3,
   History,
-  AlertTriangle
+  AlertTriangle,
+  FileCheck2
 } from 'lucide-react';
 import { NavModuleItem } from '../../types/sgp';
 
@@ -45,15 +46,17 @@ export const DEFAULT_NAV_MODULES: NavModuleItem[] = [
   { id: 'expedientes', label: 'Expedientes & Evidencias', iconName: 'FileText', order: 3, enabled: true, parentModuleId: null },
   { id: 'sin_oficio', label: 'Causas sin Oficio', iconName: 'AlertTriangle', order: 4, enabled: true, parentModuleId: null },
   { id: 'elementos', label: 'Elementos Peritados', iconName: 'Cpu', order: 5, enabled: true, parentModuleId: null },
-  { id: 'calendario', label: 'Calendario', iconName: 'Calendar', order: 6, enabled: true, parentModuleId: null },
-  { id: 'ppi', label: 'Causas PPI (Policial)', iconName: 'ShieldAlert', order: 7, enabled: true, parentModuleId: 'expedientes' },
-  { id: 'numerario', label: 'Numerario & Folios', iconName: 'Hash', order: 8, enabled: true, parentModuleId: null },
-  { id: 'personal', label: 'Personal & Legajos', iconName: 'Users', order: 9, enabled: true, parentModuleId: null },
-  { id: 'membrete', label: 'Membrete Oficial', iconName: 'Shield', order: 10, enabled: true, parentModuleId: null },
-  { id: 'catalogos', label: 'Configuración & Catálogos', iconName: 'Settings', order: 11, enabled: true, parentModuleId: null },
-  { id: 'respaldos', label: 'Respaldos & Depuración por Período', iconName: 'Archive', order: 12, enabled: true, parentModuleId: null },
-  { id: 'usuarios', label: 'Gestión de Usuarios y Roles', iconName: 'Users', order: 13, enabled: true, parentModuleId: null },
-  { id: 'auditoria', label: 'Auditoría y Trazabilidad', iconName: 'History', order: 14, enabled: true, parentModuleId: null }
+  { id: 'informes_tecnicos', label: 'Informes Técnicos', iconName: 'FileCheck2', order: 6, enabled: true, parentModuleId: null },
+  { id: 'calendario', label: 'Calendario', iconName: 'Calendar', order: 7, enabled: true, parentModuleId: null },
+  { id: 'ppi', label: 'Causas PPI (Policial)', iconName: 'ShieldAlert', order: 8, enabled: true, parentModuleId: 'expedientes' },
+  { id: 'numerario', label: 'Numerario & Folios', iconName: 'Hash', order: 9, enabled: true, parentModuleId: null },
+  { id: 'personal', label: 'Personal & Legajos', iconName: 'Users', order: 10, enabled: true, parentModuleId: null },
+  { id: 'membrete', label: 'Membrete Oficial', iconName: 'Shield', order: 11, enabled: true, parentModuleId: null },
+  { id: 'catalogos', label: 'Configuración & Catálogos', iconName: 'Settings', order: 12, enabled: true, parentModuleId: null },
+  { id: 'respaldos', label: 'Respaldos & Depuración por Período', iconName: 'Archive', order: 13, enabled: true, parentModuleId: null },
+  { id: 'usuarios', label: 'Gestión de Usuarios', iconName: 'Users', order: 14, enabled: true, parentModuleId: null },
+  { id: 'roles', label: 'Roles', iconName: 'Shield', order: 15, enabled: true, parentModuleId: 'usuarios' },
+  { id: 'auditoria', label: 'Auditoría y Trazabilidad', iconName: 'History', order: 16, enabled: true, parentModuleId: null }
 ];
 
 const MODULE_ICON_MAP: Record<string, React.FC<{ className?: string }>> = {
@@ -62,6 +65,7 @@ const MODULE_ICON_MAP: Record<string, React.FC<{ className?: string }>> = {
   expedientes: FileText,
   sin_oficio: AlertTriangle,
   elementos: Cpu,
+  informes_tecnicos: FileCheck2,
   calendario: Calendar,
   ppi: ShieldAlert,
   numerario: Hash,
@@ -70,7 +74,9 @@ const MODULE_ICON_MAP: Record<string, React.FC<{ className?: string }>> = {
   catalogos: Settings,
   respaldos: Archive,
   usuarios: Users,
+  roles: Shield,
   auditoria: History,
+  FileCheck2: FileCheck2,
   History: History,
   AlertTriangle: AlertTriangle,
   Folder: Folder,
@@ -105,6 +111,7 @@ const MODULE_COLOR_MAP: Record<string, { bg: string; text: string; ring: string 
   expedientes: { bg: 'bg-indigo-600/15', text: 'text-indigo-600 dark:text-indigo-400', ring: 'ring-indigo-500/20' },
   sin_oficio: { bg: 'bg-amber-600/15', text: 'text-amber-600 dark:text-amber-400', ring: 'ring-amber-500/20' },
   elementos: { bg: 'bg-cyan-600/15', text: 'text-cyan-600 dark:text-cyan-400', ring: 'ring-cyan-500/20' },
+  informes_tecnicos: { bg: 'bg-emerald-600/15', text: 'text-emerald-600 dark:text-emerald-400', ring: 'ring-emerald-500/20' },
   calendario: { bg: 'bg-amber-600/15', text: 'text-amber-600 dark:text-amber-400', ring: 'ring-amber-500/20' },
   ppi: { bg: 'bg-sky-600/15', text: 'text-sky-600 dark:text-sky-400', ring: 'ring-sky-500/20' },
   numerario: { bg: 'bg-purple-600/15', text: 'text-purple-600 dark:text-purple-400', ring: 'ring-purple-500/20' },
@@ -113,6 +120,7 @@ const MODULE_COLOR_MAP: Record<string, { bg: string; text: string; ring: string 
   catalogos: { bg: 'bg-violet-600/15', text: 'text-violet-600 dark:text-violet-400', ring: 'ring-violet-500/20' },
   respaldos: { bg: 'bg-fuchsia-600/15', text: 'text-fuchsia-600 dark:text-fuchsia-400', ring: 'ring-fuchsia-500/20' },
   usuarios: { bg: 'bg-pink-600/15', text: 'text-pink-600 dark:text-pink-400', ring: 'ring-pink-500/20' },
+  roles: { bg: 'bg-amber-600/15', text: 'text-amber-600 dark:text-amber-400', ring: 'ring-amber-500/20' },
   auditoria: { bg: 'bg-purple-600/15', text: 'text-purple-600 dark:text-purple-400', ring: 'ring-purple-500/20' }
 };
 
@@ -146,9 +154,23 @@ export const ensureBuiltInModules = (source: NavModuleItem[]): NavModuleItem[] =
     const targetIdx = sinIdx >= 0 ? sinIdx + 1 : (expIdx >= 0 ? expIdx + 1 : 4);
     base.splice(targetIdx, 0, { id: 'elementos', label: 'Elementos Peritados', iconName: 'Cpu', order: 5, enabled: true, parentModuleId: null });
   }
-  if (!base.some((m) => m.id === 'calendario')) {
+  if (!base.some((m) => m.id === 'informes_tecnicos')) {
     const elemIdx = base.findIndex((m) => m.id === 'elementos');
-    base.splice(elemIdx >= 0 ? elemIdx + 1 : 5, 0, { id: 'calendario', label: 'Calendario', iconName: 'Calendar', order: 6, enabled: true, parentModuleId: null });
+    base.splice(elemIdx >= 0 ? elemIdx + 1 : 5, 0, { id: 'informes_tecnicos', label: 'Informes Técnicos', iconName: 'FileCheck2', order: 6, enabled: true, parentModuleId: null });
+  }
+  if (!base.some((m) => m.id === 'calendario')) {
+    const infIdx = base.findIndex((m) => m.id === 'informes_tecnicos');
+    const elemIdx = base.findIndex((m) => m.id === 'elementos');
+    const targetIdx = infIdx >= 0 ? infIdx + 1 : (elemIdx >= 0 ? elemIdx + 1 : 6);
+    base.splice(targetIdx, 0, { id: 'calendario', label: 'Calendario', iconName: 'Calendar', order: 7, enabled: true, parentModuleId: null });
+  }
+  if (!base.some((m) => m.id === 'roles')) {
+    const usrIdx = base.findIndex((m) => m.id === 'usuarios');
+    if (usrIdx >= 0) {
+      base.splice(usrIdx + 1, 0, { id: 'roles', label: 'Roles', iconName: 'Shield', order: usrIdx + 2, enabled: true, parentModuleId: 'usuarios' });
+    } else {
+      base.push({ id: 'roles', label: 'Roles', iconName: 'Shield', order: base.length + 1, enabled: true, parentModuleId: 'usuarios' });
+    }
   }
   if (!base.some((m) => m.id === 'auditoria')) {
     base.push({ id: 'auditoria', label: 'Auditoría y Trazabilidad', iconName: 'History', order: base.length + 1, enabled: true, parentModuleId: null });

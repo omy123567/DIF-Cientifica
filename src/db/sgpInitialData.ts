@@ -31,6 +31,20 @@ export const initialCatalogsList: DynamicCatalog[] = [
   { category: 'Oficio', value: 'Dictamen' },
   { category: 'Oficio', value: 'Proveido' },
 
+  // Dependencias Solicitantes
+  { category: 'Dependencia', value: 'Comisaría Seccional Primera' },
+  { category: 'Dependencia', value: 'Comisaría Seccional Segunda' },
+  { category: 'Dependencia', value: 'Comisaría Seccional Tercera' },
+  { category: 'Dependencia', value: 'Comisaría Seccional Cuarta' },
+  { category: 'Dependencia', value: 'Comisaría Seccional Quinta' },
+  { category: 'Dependencia', value: 'Comisaría Seccional Sexta' },
+  { category: 'Dependencia', value: 'Comisaría Seccional Séptima' },
+  { category: 'Dependencia', value: 'Comisaría Seccional Octava' },
+  { category: 'Dependencia', value: 'Comisaría Seccional Novena' },
+  { category: 'Dependencia', value: 'Dirección General de Investigaciones Complejas' },
+  { category: 'Dependencia', value: 'Dirección General Policía Científica' },
+  { category: 'Dependencia', value: 'División Delitos Económicos y Financieros' },
+
   // Tipos de Elementos Informáticos
   { category: 'ElementoTipo', value: 'Celular' },
   { category: 'ElementoTipo', value: 'Notebook' },

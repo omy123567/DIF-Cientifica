@@ -50,6 +50,7 @@ const AVAILABLE_MODULES = [
   { id: 'expedientes', label: 'Expedientes & Evidencias', category: 'Judicial', superuserOnly: false },
   { id: 'sin_oficio', label: 'Causas sin Oficio', category: 'Judicial', superuserOnly: false },
   { id: 'elementos', label: 'Elementos Peritados', category: 'Pericial', superuserOnly: false },
+  { id: 'informes_tecnicos', label: 'Informes Técnicos', category: 'Pericial', superuserOnly: false },
   { id: 'calendario', label: 'Calendario (Pericias y Retiros)', category: 'Pericial', superuserOnly: false },
   { id: 'numerario', label: 'Numerario & Control de Folios', category: 'Oficial', superuserOnly: false },
   { id: 'ppi', label: 'Causas PPI (Policial)', category: 'Judicial', superuserOnly: false },
@@ -57,7 +58,8 @@ const AVAILABLE_MODULES = [
   { id: 'membrete', label: 'Membrete Oficial', category: 'Configuración', superuserOnly: false },
   { id: 'catalogos', label: 'Configuración & Catálogos', category: 'Configuración', superuserOnly: false },
   { id: 'respaldos', label: 'Respaldos & Depuración por Período', category: 'Configuración', superuserOnly: false },
-  { id: 'usuarios', label: 'Gestión de Usuarios y Roles', category: 'Seguridad', superuserOnly: false },
+  { id: 'usuarios', label: 'Gestión de Usuarios', category: 'Seguridad', superuserOnly: false },
+  { id: 'roles', label: 'Roles y Permisos Específicos', category: 'Seguridad', superuserOnly: false },
   { id: 'modulos', label: 'Administrador de Módulos', category: 'Sistema', superuserOnly: false },
   { id: 'auditoria', label: 'Auditoría y Trazabilidad (Superusuario)', category: 'Seguridad', superuserOnly: true }
 ];
@@ -175,17 +177,23 @@ interface UsersManagementModuleProps {
   currentUser: SisPolUser;
   delegaciones?: SisPolDelegacion[];
   onRefresh: () => void;
+  initialTab?: 'users' | 'roles';
 }
 
 export const UsersManagementModule: React.FC<UsersManagementModuleProps> = ({
   currentUser,
-  onRefresh
+  onRefresh,
+  initialTab = 'users'
 }) => {
   const perms = usePermissions();
   const colCfg = useTableColumns('usuarios', USUARIOS_COLUMNS);
-  const [activeTab, setActiveTab] = useState<'users' | 'roles'>('users');
+  const [activeTab, setActiveTab] = useState<'users' | 'roles'>(initialTab);
   const [users, setUsers] = useState<SisPolUser[]>([]);
   const [roles, setRoles] = useState<CustomRoleDefinition[]>([]);
+
+  useEffect(() => {
+    setActiveTab(initialTab);
+  }, [initialTab]);
 
   // User Modal State
   const [isUserModalOpen, setIsUserModalOpen] = useState(false);
@@ -430,7 +438,7 @@ export const UsersManagementModule: React.FC<UsersManagementModuleProps> = ({
       setCanChangeUserPasswords(false);
       setCanManageUser2FA(false);
       setCanConfigurePlazos(false);
-      setAllowedModules(['dashboard', 'expedientes', 'sin_oficio', 'elementos', 'calendario', 'numerario', 'ppi', 'personal']);
+      setAllowedModules(['dashboard', 'expedientes', 'sin_oficio', 'elementos', 'informes_tecnicos', 'calendario', 'numerario', 'ppi', 'personal']);
       setCanAdminModules(false);
     } else if (newRoleName === 'Cargador de Datos') {
       setReadOnly(false);
@@ -442,7 +450,7 @@ export const UsersManagementModule: React.FC<UsersManagementModuleProps> = ({
       setCanChangeUserPasswords(false);
       setCanManageUser2FA(false);
       setCanConfigurePlazos(false);
-      setAllowedModules(['dashboard', 'expedientes', 'sin_oficio', 'elementos', 'calendario', 'numerario', 'ppi', 'personal']);
+      setAllowedModules(['dashboard', 'expedientes', 'sin_oficio', 'elementos', 'informes_tecnicos', 'calendario', 'numerario', 'ppi', 'personal']);
       setCanAdminModules(false);
     } else if (newRoleName === 'Auditor') {
       setReadOnly(true);
@@ -454,7 +462,7 @@ export const UsersManagementModule: React.FC<UsersManagementModuleProps> = ({
       setCanChangeUserPasswords(false);
       setCanManageUser2FA(false);
       setCanConfigurePlazos(false);
-      setAllowedModules(['dashboard', 'tareas', 'expedientes', 'sin_oficio', 'elementos', 'calendario', 'numerario', 'ppi', 'personal']);
+      setAllowedModules(['dashboard', 'tareas', 'expedientes', 'sin_oficio', 'elementos', 'informes_tecnicos', 'calendario', 'numerario', 'ppi', 'personal']);
       setCanAdminModules(false);
     } else if (newRoleName === 'Jefe de Turno') {
       setReadOnly(false);
@@ -466,7 +474,7 @@ export const UsersManagementModule: React.FC<UsersManagementModuleProps> = ({
       setCanChangeUserPasswords(false);
       setCanManageUser2FA(false);
       setCanConfigurePlazos(false);
-      setAllowedModules(['dashboard', 'expedientes', 'sin_oficio', 'elementos', 'calendario', 'numerario', 'ppi', 'personal']);
+      setAllowedModules(['dashboard', 'expedientes', 'sin_oficio', 'elementos', 'informes_tecnicos', 'calendario', 'numerario', 'ppi', 'personal']);
       setCanAdminModules(false);
     } else {
       setReadOnly(false);
@@ -478,7 +486,7 @@ export const UsersManagementModule: React.FC<UsersManagementModuleProps> = ({
       setCanChangeUserPasswords(false);
       setCanManageUser2FA(false);
       setCanConfigurePlazos(false);
-      setAllowedModules(['dashboard', 'expedientes', 'sin_oficio', 'elementos', 'calendario', 'numerario', 'ppi', 'personal']);
+      setAllowedModules(['dashboard', 'expedientes', 'sin_oficio', 'elementos', 'informes_tecnicos', 'calendario', 'numerario', 'ppi', 'personal']);
       setCanAdminModules(false);
     }
   };
@@ -936,8 +944,11 @@ export const UsersManagementModule: React.FC<UsersManagementModuleProps> = ({
                 </div>
                 <TableColumnsSelector
                   columns={colCfg.columns}
+                  orderedColumns={colCfg.orderedColumns}
                   visibleKeys={colCfg.visibleKeys}
                   onToggle={colCfg.toggleColumn}
+                  onMoveColumn={colCfg.moveColumn}
+                  onReorderColumns={colCfg.reorderColumns}
                   onResetPrincipales={colCfg.setPrincipales}
                   onShowAll={colCfg.showAll}
                   isUsingPrincipales={colCfg.isUsingPrincipales}
@@ -1007,12 +1018,14 @@ export const UsersManagementModule: React.FC<UsersManagementModuleProps> = ({
               <table className="w-full text-left text-xs text-slate-700 dark:text-slate-300">
                 <thead className="bg-slate-50 dark:bg-slate-800/80 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
                   <tr>
-                    {colCfg.isVisible('funcionario') && <th className="p-3.5 whitespace-nowrap">Funcionario / Nombre</th>}
-                    {colCfg.isVisible('usuario') && <th className="p-3.5 whitespace-nowrap">Usuario / 2FA</th>}
-                    {colCfg.isVisible('correo') && <th className="p-3.5 whitespace-nowrap">Correo Electrónico</th>}
-                    {colCfg.isVisible('rol') && <th className="p-3.5 whitespace-nowrap">Rol Policial</th>}
-                    {colCfg.isVisible('permisos') && <th className="p-3.5 whitespace-nowrap">Permisos de Acción</th>}
-                    {colCfg.isVisible('adminModulos') && <th className="p-3.5 text-center whitespace-nowrap">Admin Módulos</th>}
+                    {colCfg.orderedVisibleColumns.map((col) => (
+                      <th
+                        key={col.key}
+                        className={`p-3.5 whitespace-nowrap ${col.key === 'adminModulos' ? 'text-center' : ''}`}
+                      >
+                        {col.label}
+                      </th>
+                    ))}
                     <th className="p-3.5 text-right whitespace-nowrap">Acciones</th>
                   </tr>
                 </thead>
@@ -1031,119 +1044,131 @@ export const UsersManagementModule: React.FC<UsersManagementModuleProps> = ({
 
                     return (
                       <tr key={u.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
-                        {colCfg.isVisible('funcionario') && (
-                          <td className="p-3.5 font-bold text-slate-900 dark:text-white">
-                            <div className="flex items-center gap-2">
-                              <div className="w-7 h-7 rounded-full bg-blue-100 dark:bg-blue-950 flex items-center justify-center font-bold text-blue-600 dark:text-blue-400 text-xs shrink-0">
-                                {u.nombreApellido.charAt(0)}
-                              </div>
-                              <div>
-                                <div>{u.nombreApellido}</div>
-                                {u.username === currentUser.username && (
-                                  <span className="text-[10px] text-blue-500 font-semibold">(Sesión Actual)</span>
-                                )}
-                              </div>
-                            </div>
-                          </td>
-                        )}
-                        {colCfg.isVisible('usuario') && (
-                          <td className="p-3.5">
-                            <div className="flex items-center gap-1.5 flex-wrap">
-                              <span className="font-mono text-xs font-semibold text-slate-900 dark:text-slate-200">{u.username}</span>
-                              {u.hasPassword === false && (
-                                <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-amber-100 dark:bg-amber-950/70 text-amber-700 dark:text-amber-300 border border-amber-300 dark:border-amber-800">
-                                  Sin clave
-                                </span>
-                              )}
-                              {u.totpEnabled && (
-                                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800">
-                                  <Smartphone className="w-2.5 h-2.5" />
-                                  <span>2FA</span>
-                                </span>
-                              )}
-                            </div>
-                          </td>
-                        )}
-                        {colCfg.isVisible('correo') && (
-                          <td className="p-3.5 text-[11px] text-slate-500 dark:text-slate-400 break-all">
-                            {u.email || '-'}
-                          </td>
-                        )}
-                        {colCfg.isVisible('rol') && (
-                          <td className="p-3.5">
-                            <span
-                              className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold whitespace-nowrap ${
-                                u.rol === 'superusuario'
-                                  ? 'bg-amber-100 dark:bg-amber-950/70 text-amber-700 dark:text-amber-400 border border-amber-300 dark:border-amber-800'
-                                  : u.rol === 'Administrador'
-                                  ? 'bg-blue-100 dark:bg-blue-950/70 text-blue-700 dark:text-blue-400 border border-blue-300 dark:border-blue-800'
-                                  : isRo
-                                  ? 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-700'
-                                  : 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-400 border border-emerald-300 dark:border-emerald-800'
-                              }`}
-                            >
-                              <Shield className="w-3 h-3" />
-                              <span>{u.rol}</span>
-                            </span>
-                          </td>
-                        )}
-                        {colCfg.isVisible('permisos') && (
-                          <td className="p-3.5">
-                            {isRo ? (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
-                                <Eye className="w-3 h-3" />
-                                <span>Solo Lectura</span>
-                              </span>
-                            ) : (
-                              <div className="flex flex-wrap gap-1 max-w-[210px]">
-                                <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${uCanCreate ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300' : 'bg-slate-100 dark:bg-slate-800 text-slate-400 line-through'}`}>
-                                  Carga
-                                </span>
-                                <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${uCanEdit ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300' : 'bg-slate-100 dark:bg-slate-800 text-slate-400 line-through'}`}>
-                                  Edic.
-                                </span>
-                                <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${uCanDelete ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300' : 'bg-slate-100 dark:bg-slate-800 text-slate-400 line-through'}`}>
-                                  Elim.
-                                </span>
-                                {uCanReset && (
-                                  <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300">
-                                    Reset
+                        {colCfg.orderedVisibleColumns.map((col) => {
+                          switch (col.key) {
+                            case 'funcionario':
+                              return (
+                                <td key={col.key} className="p-3.5 font-bold text-slate-900 dark:text-white">
+                                  <div className="flex items-center gap-2">
+                                    <div className="w-7 h-7 rounded-full bg-blue-100 dark:bg-blue-950 flex items-center justify-center font-bold text-blue-600 dark:text-blue-400 text-xs shrink-0">
+                                      {u.nombreApellido.charAt(0)}
+                                    </div>
+                                    <div>
+                                      <div>{u.nombreApellido}</div>
+                                      {u.username === currentUser.username && (
+                                        <span className="text-[10px] text-blue-500 font-semibold">(Sesión Actual)</span>
+                                      )}
+                                    </div>
+                                  </div>
+                                </td>
+                              );
+                            case 'usuario':
+                              return (
+                                <td key={col.key} className="p-3.5">
+                                  <div className="flex items-center gap-1.5 flex-wrap">
+                                    <span className="font-mono text-xs font-semibold text-slate-900 dark:text-slate-200">{u.username}</span>
+                                    {u.hasPassword === false && (
+                                      <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-amber-100 dark:bg-amber-950/70 text-amber-700 dark:text-amber-300 border border-amber-300 dark:border-amber-800">
+                                        Sin clave
+                                      </span>
+                                    )}
+                                    {u.totpEnabled && (
+                                      <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800">
+                                        <Smartphone className="w-2.5 h-2.5" />
+                                        <span>2FA</span>
+                                      </span>
+                                    )}
+                                  </div>
+                                </td>
+                              );
+                            case 'correo':
+                              return (
+                                <td key={col.key} className="p-3.5 text-[11px] text-slate-500 dark:text-slate-400 break-all">
+                                  {u.email || '-'}
+                                </td>
+                              );
+                            case 'rol':
+                              return (
+                                <td key={col.key} className="p-3.5">
+                                  <span
+                                    className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold whitespace-nowrap ${
+                                      u.rol === 'superusuario'
+                                        ? 'bg-amber-100 dark:bg-amber-950/70 text-amber-700 dark:text-amber-400 border border-amber-300 dark:border-amber-800'
+                                        : u.rol === 'Administrador'
+                                        ? 'bg-blue-100 dark:bg-blue-950/70 text-blue-700 dark:text-blue-400 border border-blue-300 dark:border-blue-800'
+                                        : isRo
+                                        ? 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-700'
+                                        : 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-400 border border-emerald-300 dark:border-emerald-800'
+                                    }`}
+                                  >
+                                    <Shield className="w-3 h-3" />
+                                    <span>{u.rol}</span>
                                   </span>
-                                )}
-                                {uCanChangePw && (
-                                  <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300">
-                                    Claves
-                                  </span>
-                                )}
-                                {uCanManage2FA && (
-                                  <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300">
-                                    2FA
-                                  </span>
-                                )}
-                                {uCanPlazos && (
-                                  <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300">
-                                    Plazos
-                                  </span>
-                                )}
-                              </div>
-                            )}
-                          </td>
-                        )}
-                        {colCfg.isVisible('adminModulos') && (
-                          <td className="p-3.5 text-center">
-                            {u.rol === 'superusuario' || (!isRo && u.canAdminModules) ? (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-50 dark:bg-amber-950 text-amber-700 dark:text-amber-300 border border-amber-300 dark:border-amber-800">
-                                <FolderTree className="w-3 h-3 text-amber-500" />
-                                <span>Habilitado</span>
-                              </span>
-                            ) : (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-400">
-                                <X className="w-3 h-3" />
-                                <span>Sin Acceso</span>
-                              </span>
-                            )}
-                          </td>
-                        )}
+                                </td>
+                              );
+                            case 'permisos':
+                              return (
+                                <td key={col.key} className="p-3.5">
+                                  {isRo ? (
+                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+                                      <Eye className="w-3 h-3" />
+                                      <span>Solo Lectura</span>
+                                    </span>
+                                  ) : (
+                                    <div className="flex flex-wrap gap-1 max-w-[210px]">
+                                      <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${uCanCreate ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300' : 'bg-slate-100 dark:bg-slate-800 text-slate-400 line-through'}`}>
+                                        Carga
+                                      </span>
+                                      <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${uCanEdit ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300' : 'bg-slate-100 dark:bg-slate-800 text-slate-400 line-through'}`}>
+                                        Edic.
+                                      </span>
+                                      <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${uCanDelete ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300' : 'bg-slate-100 dark:bg-slate-800 text-slate-400 line-through'}`}>
+                                        Elim.
+                                      </span>
+                                      {uCanReset && (
+                                        <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300">
+                                          Reset
+                                        </span>
+                                      )}
+                                      {uCanChangePw && (
+                                        <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300">
+                                          Claves
+                                        </span>
+                                      )}
+                                      {uCanManage2FA && (
+                                        <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300">
+                                          2FA
+                                        </span>
+                                      )}
+                                      {uCanPlazos && (
+                                        <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300">
+                                          Plazos
+                                        </span>
+                                      )}
+                                    </div>
+                                  )}
+                                </td>
+                              );
+                            case 'adminModulos':
+                              return (
+                                <td key={col.key} className="p-3.5 text-center">
+                                  {u.rol === 'superusuario' || (!isRo && u.canAdminModules) ? (
+                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-50 dark:bg-amber-950 text-amber-700 dark:text-amber-300 border border-amber-300 dark:border-amber-800">
+                                      <FolderTree className="w-3 h-3 text-amber-500" />
+                                      <span>Habilitado</span>
+                                    </span>
+                                  ) : (
+                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-400">
+                                      <X className="w-3 h-3" />
+                                      <span>Sin Acceso</span>
+                                    </span>
+                                  )}
+                                </td>
+                              );
+                            default:
+                              return null;
+                          }
+                        })}
                         <td className="p-3.5 text-right space-x-1 whitespace-nowrap">
                           {actorCanTarget && (perms.isSuperuser || perms.canChangeUserPasswords) && u.id && (
                             <button

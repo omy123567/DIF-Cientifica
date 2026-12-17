@@ -33,7 +33,46 @@ import {
 } from '../../utils/dashboardMetrics';
 import { PdfPreviewModal } from '../common/PdfPreviewModal';
 import { DashboardReportModal } from './DashboardReportModal';
+import { TableColumnDef, TableColumnsSelector, useTableColumns } from '../common/TableColumnsSelector';
 import { usePermissions } from '../../context/PermissionsContext';
+
+const DASH_COURTS_COLUMNS: TableColumnDef[] = [
+  { key: 'juzgado', label: 'Juzgado / Unidad Judicial', defaultVisible: true },
+  { key: 'pendientes', label: 'Pendientes', defaultVisible: true },
+  { key: 'finalizados', label: 'Finalizados', defaultVisible: true },
+  { key: 'conOficio', label: 'Con Oficio', defaultVisible: true },
+  { key: 'sinOficio', label: 'Sin Oficio', defaultVisible: true },
+  { key: 'elementos', label: 'Elementos', defaultVisible: true },
+  { key: 'ppi', label: 'PPI', defaultVisible: true },
+  { key: 'total', label: 'TOTAL', defaultVisible: true }
+];
+
+const DASH_REQ_COLUMNS: TableColumnDef[] = [
+  { key: 'req', label: 'Tipo de Requerimiento', defaultVisible: true },
+  { key: 'conOficio', label: 'Con Oficio', defaultVisible: true },
+  { key: 'faltaOficio', label: 'Sin Oficio', defaultVisible: true },
+  { key: 'pendFin', label: 'Pend. / Finaliz.', defaultVisible: true },
+  { key: 'total', label: 'Total', defaultVisible: true },
+  { key: 'proporcion', label: 'Proporción C/Of vs S/Of', defaultVisible: true }
+];
+
+const DASH_PERSONAL_COLUMNS: TableColumnDef[] = [
+  { key: 'personal', label: 'Personal a Cargo del Diligenciamiento', defaultVisible: true },
+  { key: 'expedientes', label: 'Expedientes', defaultVisible: true },
+  { key: 'informes', label: 'Inf. Técnicos', defaultVisible: true },
+  { key: 'pendientes', label: 'Pendientes', defaultVisible: true },
+  { key: 'finalizados', label: 'Finalizados', defaultVisible: true },
+  { key: 'elementos', label: 'Elementos', defaultVisible: true }
+];
+
+const DASH_INFORMES_COLUMNS: TableColumnDef[] = [
+  { key: 'informeNro', label: 'N° Inf. Técnico', defaultVisible: true },
+  { key: 'expediente', label: 'Expediente', defaultVisible: true },
+  { key: 'fechaPericia', label: 'Fecha Pericia', defaultVisible: true },
+  { key: 'perito', label: 'Personal a Cargo', defaultVisible: true },
+  { key: 'juzgado', label: 'Juzgado', defaultVisible: true },
+  { key: 'estado', label: 'Estado', defaultVisible: true }
+];
 
 interface ExecutiveDashboardProps {
   expedientes: Expediente[];
@@ -131,6 +170,10 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
   onNavigate
 }) => {
   const perms = usePermissions();
+  const courtsCols = useTableColumns('dash_courts', DASH_COURTS_COLUMNS);
+  const reqCols = useTableColumns('dash_req_comp', DASH_REQ_COLUMNS);
+  const personalCols = useTableColumns('dash_personal', DASH_PERSONAL_COLUMNS);
+  const informesCols = useTableColumns('dash_informes', DASH_INFORMES_COLUMNS);
   const todayIso = new Date().toISOString().slice(0, 10);
   const monthStartIso = `${todayIso.slice(0, 8)}01`;
 
@@ -1078,53 +1121,108 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
               </div>
 
               {/* Courts Matrix Table */}
-              <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
-                <table className="w-full text-left text-xs border-collapse">
-                  <thead>
-                    <tr className="bg-slate-100/80 dark:bg-slate-800/80 text-[10px] font-bold text-slate-700 dark:text-slate-300 uppercase border-b border-slate-200 dark:border-slate-700">
-                      <th className="p-2.5">Juzgado / Unidad Judicial</th>
-                      <th className="p-2.5 text-center">Pendientes</th>
-                      <th className="p-2.5 text-center">Finalizados</th>
-                      <th className="p-2.5 text-center">Con Oficio</th>
-                      <th className="p-2.5 text-center">Sin Oficio</th>
-                      <th className="p-2.5 text-center">Elementos</th>
-                      <th className="p-2.5 text-center">PPI</th>
-                      <th className="p-2.5 text-right font-black">TOTAL</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                    {courtMatrix.map((c) => (
-                      <tr key={c.juzgado} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
-                        <td className="p-2.5 font-medium text-slate-800 dark:text-slate-200">{c.juzgado}</td>
-                        <td className="p-2.5 text-center font-mono tabular-nums font-bold text-amber-600">{c.pendientes}</td>
-                        <td className="p-2.5 text-center font-mono tabular-nums font-bold text-emerald-600">{c.finalizados}</td>
-                        <td className="p-2.5 text-center font-mono tabular-nums">{c.conOficio}</td>
-                        <td className="p-2.5 text-center font-mono tabular-nums text-orange-600">{c.sinOficio}</td>
-                        <td className="p-2.5 text-center font-mono tabular-nums text-blue-600">{c.elementos}</td>
-                        <td className="p-2.5 text-center font-mono tabular-nums text-sky-600">{c.ppi}</td>
-                        <td className="p-2.5 text-right font-mono tabular-nums font-bold text-slate-900 dark:text-white">
-                          {c.total}
-                        </td>
+              <div className="space-y-2">
+                <div className="flex justify-end print:hidden">
+                  <TableColumnsSelector
+                    columns={courtsCols.columns}
+                    orderedColumns={courtsCols.orderedColumns}
+                    visibleKeys={courtsCols.visibleKeys}
+                    onToggle={courtsCols.toggleColumn}
+                    onMoveColumn={courtsCols.moveColumn}
+                    onReorderColumns={courtsCols.reorderColumns}
+                    onResetPrincipales={courtsCols.setPrincipales}
+                    onShowAll={courtsCols.showAll}
+                    isUsingPrincipales={courtsCols.isUsingPrincipales}
+                  />
+                </div>
+                <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
+                  <table className="w-full text-left text-xs border-collapse">
+                    <thead>
+                      <tr className="bg-slate-100/80 dark:bg-slate-800/80 text-[10px] font-bold text-slate-700 dark:text-slate-300 uppercase border-b border-slate-200 dark:border-slate-700">
+                        {courtsCols.orderedVisibleColumns.map((col) => (
+                          <th
+                            key={col.key}
+                            className={`p-2.5 whitespace-nowrap ${
+                              col.key === 'juzgado'
+                                ? ''
+                                : col.key === 'total'
+                                ? 'text-right font-black'
+                                : 'text-center'
+                            }`}
+                          >
+                            {col.label}
+                          </th>
+                        ))}
                       </tr>
-                    ))}
-                  </tbody>
-                  <tfoot>
-                    <tr className="bg-slate-100 dark:bg-slate-800 font-bold text-xs border-t border-slate-300 dark:border-slate-700">
-                      <td className="p-2.5 uppercase text-slate-900 dark:text-white">TOTAL CONSOLIDADO</td>
-                      <td className="p-2.5 text-center font-mono tabular-nums text-amber-600">{summary.expedientesPendientes}</td>
-                      <td className="p-2.5 text-center font-mono tabular-nums text-emerald-600">{summary.expedientesFinalizados}</td>
-                      <td className="p-2.5 text-center font-mono tabular-nums">{summary.conOficioCount}</td>
-                      <td className="p-2.5 text-center font-mono tabular-nums text-orange-600">{summary.faltaOficioCount}</td>
-                      <td className="p-2.5 text-center font-mono tabular-nums text-blue-600">
-                        {courtMatrix.reduce((acc, c) => acc + c.elementos, 0)}
-                      </td>
-                      <td className="p-2.5 text-center font-mono tabular-nums text-sky-600">{summary.ppiCount}</td>
-                      <td className="p-2.5 text-right font-mono tabular-nums font-black text-blue-700 dark:text-blue-300">
-                        {summary.totalExpedientes}
-                      </td>
-                    </tr>
-                  </tfoot>
-                </table>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                      {courtMatrix.map((c) => (
+                        <tr key={c.juzgado} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                          {courtsCols.orderedVisibleColumns.map((col) => {
+                            switch (col.key) {
+                              case 'juzgado':
+                                return <td key={col.key} className="p-2.5 font-medium text-slate-800 dark:text-slate-200">{c.juzgado}</td>;
+                              case 'pendientes':
+                                return <td key={col.key} className="p-2.5 text-center font-mono tabular-nums font-bold text-amber-600">{c.pendientes}</td>;
+                              case 'finalizados':
+                                return <td key={col.key} className="p-2.5 text-center font-mono tabular-nums font-bold text-emerald-600">{c.finalizados}</td>;
+                              case 'conOficio':
+                                return <td key={col.key} className="p-2.5 text-center font-mono tabular-nums">{c.conOficio}</td>;
+                              case 'sinOficio':
+                                return <td key={col.key} className="p-2.5 text-center font-mono tabular-nums text-orange-600">{c.sinOficio}</td>;
+                              case 'elementos':
+                                return <td key={col.key} className="p-2.5 text-center font-mono tabular-nums text-blue-600">{c.elementos}</td>;
+                              case 'ppi':
+                                return <td key={col.key} className="p-2.5 text-center font-mono tabular-nums text-sky-600">{c.ppi}</td>;
+                              case 'total':
+                                return (
+                                  <td key={col.key} className="p-2.5 text-right font-mono tabular-nums font-bold text-slate-900 dark:text-white">
+                                    {c.total}
+                                  </td>
+                                );
+                              default:
+                                return null;
+                            }
+                          })}
+                        </tr>
+                      ))}
+                    </tbody>
+                    <tfoot>
+                      <tr className="bg-slate-100 dark:bg-slate-800 font-bold text-xs border-t border-slate-300 dark:border-slate-700">
+                        {courtsCols.orderedVisibleColumns.map((col) => {
+                          switch (col.key) {
+                            case 'juzgado':
+                              return <td key={col.key} className="p-2.5 uppercase text-slate-900 dark:text-white">TOTAL CONSOLIDADO</td>;
+                            case 'pendientes':
+                              return <td key={col.key} className="p-2.5 text-center font-mono tabular-nums text-amber-600">{summary.expedientesPendientes}</td>;
+                            case 'finalizados':
+                              return <td key={col.key} className="p-2.5 text-center font-mono tabular-nums text-emerald-600">{summary.expedientesFinalizados}</td>;
+                            case 'conOficio':
+                              return <td key={col.key} className="p-2.5 text-center font-mono tabular-nums">{summary.conOficioCount}</td>;
+                            case 'sinOficio':
+                              return <td key={col.key} className="p-2.5 text-center font-mono tabular-nums text-orange-600">{summary.faltaOficioCount}</td>;
+                            case 'elementos':
+                              return (
+                                <td key={col.key} className="p-2.5 text-center font-mono tabular-nums text-blue-600">
+                                  {courtMatrix.reduce((acc, c) => acc + c.elementos, 0)}
+                                </td>
+                              );
+                            case 'ppi':
+                              return <td key={col.key} className="p-2.5 text-center font-mono tabular-nums text-sky-600">{summary.ppiCount}</td>;
+                            case 'total':
+                              return (
+                                <td key={col.key} className="p-2.5 text-right font-mono tabular-nums font-black text-blue-700 dark:text-blue-300">
+                                  {summary.totalExpedientes}
+                                </td>
+                              );
+                            default:
+                              return null;
+                          }
+                        })}
+                      </tr>
+                    </tfoot>
+                  </table>
+                </div>
               </div>
             </>
           )}
@@ -1177,87 +1275,154 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
               </div>
             </div>
 
-            <div className="md:col-span-2 overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
-              <table className="w-full text-left text-xs border-collapse">
-                <thead>
-                  <tr className="bg-slate-50 dark:bg-slate-800/80 text-[10px] font-bold text-slate-600 dark:text-slate-300 uppercase border-b">
-                    <th className="p-2">Tipo de Requerimiento</th>
-                    <th className="p-2 text-center text-emerald-700 dark:text-emerald-400">Con Oficio</th>
-                    <th className="p-2 text-center text-orange-700 dark:text-orange-400">Sin Oficio</th>
-                    <th className="p-2 text-center">Pend. / Finaliz.</th>
-                    <th className="p-2 text-center font-bold">Total</th>
-                    <th className="p-2">Proporción C/Of vs S/Of</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-medium">
-                  {reqComparison.length === 0 ? (
-                    <tr>
-                      <td colSpan={6} className="p-3 text-slate-500 italic text-center">
-                        Sin registros en el período.
-                      </td>
+            <div className="md:col-span-2 space-y-2">
+              <div className="flex justify-end print:hidden">
+                <TableColumnsSelector
+                  columns={reqCols.columns}
+                  orderedColumns={reqCols.orderedColumns}
+                  visibleKeys={reqCols.visibleKeys}
+                  onToggle={reqCols.toggleColumn}
+                  onMoveColumn={reqCols.moveColumn}
+                  onReorderColumns={reqCols.reorderColumns}
+                  onResetPrincipales={reqCols.setPrincipales}
+                  onShowAll={reqCols.showAll}
+                  isUsingPrincipales={reqCols.isUsingPrincipales}
+                />
+              </div>
+              <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
+                <table className="w-full text-left text-xs border-collapse">
+                  <thead>
+                    <tr className="bg-slate-50 dark:bg-slate-800/80 text-[10px] font-bold text-slate-600 dark:text-slate-300 uppercase border-b">
+                      {reqCols.orderedVisibleColumns.map((col) => (
+                        <th
+                          key={col.key}
+                          className={`p-2 whitespace-nowrap ${
+                            col.key === 'conOficio'
+                              ? 'text-center text-emerald-700 dark:text-emerald-400'
+                              : col.key === 'faltaOficio'
+                              ? 'text-center text-orange-700 dark:text-orange-400'
+                              : col.key === 'pendFin'
+                              ? 'text-center'
+                              : col.key === 'total'
+                              ? 'text-center font-bold'
+                              : ''
+                          }`}
+                        >
+                          {col.label}
+                        </th>
+                      ))}
                     </tr>
-                  ) : (
-                    reqComparison.map((r) => (
-                      <tr key={r.req}>
-                        <td className="p-2 text-slate-800 dark:text-slate-200">{r.req}</td>
-                        <td className="p-2 text-center font-mono tabular-nums text-emerald-700 dark:text-emerald-400 font-bold">
-                          {r.conOficio}
-                        </td>
-                        <td className="p-2 text-center font-mono tabular-nums text-orange-700 dark:text-orange-400 font-bold">
-                          {r.faltaOficio}
-                        </td>
-                        <td className="p-2 text-center font-mono tabular-nums text-slate-600 dark:text-slate-300">
-                          {r.pendientes} / {r.finalizados}
-                        </td>
-                        <td className="p-2 text-center font-mono tabular-nums font-bold">{r.totalCasos}</td>
-                        <td className="p-2 w-32">
-                          <div className="h-2.5 w-full bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden flex">
-                            <div
-                              className="h-full bg-emerald-600"
-                              style={{ width: `${(r.conOficio / (r.totalCasos || 1)) * 100}%` }}
-                            />
-                            <div
-                              className="h-full bg-orange-500"
-                              style={{ width: `${(r.faltaOficio / (r.totalCasos || 1)) * 100}%` }}
-                            />
-                          </div>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-medium">
+                    {reqComparison.length === 0 ? (
+                      <tr>
+                        <td colSpan={reqCols.orderedVisibleColumns.length} className="p-3 text-slate-500 italic text-center">
+                          Sin registros en el período.
                         </td>
                       </tr>
-                    ))
-                  )}
-                </tbody>
-                <tfoot>
-                  <tr className="bg-slate-100 dark:bg-slate-800 font-bold border-t">
-                    <td className="p-2 uppercase">TOTAL CONSOLIDADO</td>
-                    <td className="p-2 text-center font-mono tabular-nums text-emerald-700 dark:text-emerald-400">
-                      {summary.conOficioCount}
-                    </td>
-                    <td className="p-2 text-center font-mono tabular-nums text-orange-700 dark:text-orange-400">
-                      {summary.faltaOficioCount}
-                    </td>
-                    <td className="p-2 text-center font-mono tabular-nums">
-                      {summary.expedientesPendientes} / {summary.expedientesFinalizados}
-                    </td>
-                    <td className="p-2 text-center font-mono tabular-nums">{summary.totalExpedientes}</td>
-                    <td className="p-2">
-                      <div className="h-2.5 w-full bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden flex">
-                        <div
-                          className="h-full bg-emerald-600"
-                          style={{
-                            width: `${summary.totalExpedientes > 0 ? (summary.conOficioCount / summary.totalExpedientes) * 100 : 0}%`
-                          }}
-                        />
-                        <div
-                          className="h-full bg-orange-500"
-                          style={{
-                            width: `${summary.totalExpedientes > 0 ? (summary.faltaOficioCount / summary.totalExpedientes) * 100 : 0}%`
-                          }}
-                        />
-                      </div>
-                    </td>
-                  </tr>
-                </tfoot>
-              </table>
+                    ) : (
+                      reqComparison.map((r) => (
+                        <tr key={r.req}>
+                          {reqCols.orderedVisibleColumns.map((col) => {
+                            switch (col.key) {
+                              case 'req':
+                                return <td key={col.key} className="p-2 text-slate-800 dark:text-slate-200">{r.req}</td>;
+                              case 'conOficio':
+                                return (
+                                  <td key={col.key} className="p-2 text-center font-mono tabular-nums text-emerald-700 dark:text-emerald-400 font-bold">
+                                    {r.conOficio}
+                                  </td>
+                                );
+                              case 'faltaOficio':
+                                return (
+                                  <td key={col.key} className="p-2 text-center font-mono tabular-nums text-orange-700 dark:text-orange-400 font-bold">
+                                    {r.faltaOficio}
+                                  </td>
+                                );
+                              case 'pendFin':
+                                return (
+                                  <td key={col.key} className="p-2 text-center font-mono tabular-nums text-slate-600 dark:text-slate-300">
+                                    {r.pendientes} / {r.finalizados}
+                                  </td>
+                                );
+                              case 'total':
+                                return <td key={col.key} className="p-2 text-center font-mono tabular-nums font-bold">{r.totalCasos}</td>;
+                              case 'proporcion':
+                                return (
+                                  <td key={col.key} className="p-2 w-32">
+                                    <div className="h-2.5 w-full bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden flex">
+                                      <div
+                                        className="h-full bg-emerald-600"
+                                        style={{ width: `${(r.conOficio / (r.totalCasos || 1)) * 100}%` }}
+                                      />
+                                      <div
+                                        className="h-full bg-orange-500"
+                                        style={{ width: `${(r.faltaOficio / (r.totalCasos || 1)) * 100}%` }}
+                                      />
+                                    </div>
+                                  </td>
+                                );
+                              default:
+                                return null;
+                            }
+                          })}
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                  <tfoot>
+                    <tr className="bg-slate-100 dark:bg-slate-800 font-bold border-t">
+                      {reqCols.orderedVisibleColumns.map((col) => {
+                        switch (col.key) {
+                          case 'req':
+                            return <td key={col.key} className="p-2 uppercase">TOTAL CONSOLIDADO</td>;
+                          case 'conOficio':
+                            return (
+                              <td key={col.key} className="p-2 text-center font-mono tabular-nums text-emerald-700 dark:text-emerald-400">
+                                {summary.conOficioCount}
+                              </td>
+                            );
+                          case 'faltaOficio':
+                            return (
+                              <td key={col.key} className="p-2 text-center font-mono tabular-nums text-orange-700 dark:text-orange-400">
+                                {summary.faltaOficioCount}
+                              </td>
+                            );
+                          case 'pendFin':
+                            return (
+                              <td key={col.key} className="p-2 text-center font-mono tabular-nums">
+                                {summary.expedientesPendientes} / {summary.expedientesFinalizados}
+                              </td>
+                            );
+                          case 'total':
+                            return <td key={col.key} className="p-2 text-center font-mono tabular-nums">{summary.totalExpedientes}</td>;
+                          case 'proporcion':
+                            return (
+                              <td key={col.key} className="p-2">
+                                <div className="h-2.5 w-full bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden flex">
+                                  <div
+                                    className="h-full bg-emerald-600"
+                                    style={{
+                                      width: `${summary.totalExpedientes > 0 ? (summary.conOficioCount / summary.totalExpedientes) * 100 : 0}%`
+                                    }}
+                                  />
+                                  <div
+                                    className="h-full bg-orange-500"
+                                    style={{
+                                      width: `${summary.totalExpedientes > 0 ? (summary.faltaOficioCount / summary.totalExpedientes) * 100 : 0}%`
+                                    }}
+                                  />
+                                </div>
+                              </td>
+                            );
+                          default:
+                            return null;
+                        }
+                      })}
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
             </div>
           </div>
         </div>
@@ -1271,9 +1436,19 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
               <FileCheck2 className="w-3.5 h-3.5 text-blue-600" />
               <span>E. INFORMES TÉCNICOS DESIGNADOS Y PERSONAL A CARGO DEL DILIGENCIAMIENTO</span>
             </h4>
-            <span className="text-xs font-mono tabular-nums font-bold text-blue-700 dark:text-blue-400">
-              {summary.informesDesignadosCount} Informes Designados
-            </span>
+            <div className="flex items-center gap-3">
+              <span className="text-xs font-mono tabular-nums font-bold text-blue-700 dark:text-blue-400">
+                {summary.informesDesignadosCount} Informes Designados
+              </span>
+              <button
+                type="button"
+                onClick={() => onNavigate?.('informes_tecnicos')}
+                className="text-[11px] font-semibold text-blue-700 dark:text-blue-300 hover:underline flex items-center gap-1 print:hidden"
+              >
+                <span>Abrir Informes Técnicos</span>
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
@@ -1341,43 +1516,87 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
                 </div>
               )}
 
+              <div className="flex justify-end print:hidden">
+                <TableColumnsSelector
+                  columns={personalCols.columns}
+                  orderedColumns={personalCols.orderedColumns}
+                  visibleKeys={personalCols.visibleKeys}
+                  onToggle={personalCols.toggleColumn}
+                  onMoveColumn={personalCols.moveColumn}
+                  onReorderColumns={personalCols.reorderColumns}
+                  onResetPrincipales={personalCols.setPrincipales}
+                  onShowAll={personalCols.showAll}
+                  isUsingPrincipales={personalCols.isUsingPrincipales}
+                />
+              </div>
+
               <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
                 <table className="w-full text-left text-xs border-collapse">
                   <thead>
                     <tr className="bg-slate-50 dark:bg-slate-800/80 text-[10px] font-bold text-slate-600 dark:text-slate-300 uppercase border-b">
-                      <th className="p-2.5 flex items-center gap-1.5">
-                        <UserCheck className="w-3.5 h-3.5 text-blue-600" />
-                        <span>Personal a Cargo del Diligenciamiento</span>
-                      </th>
-                      <th className="p-2.5 text-center">Expedientes</th>
-                      <th className="p-2.5 text-center">Inf. Técnicos</th>
-                      <th className="p-2.5 text-center">Pendientes</th>
-                      <th className="p-2.5 text-center">Finalizados</th>
-                      <th className="p-2.5 text-right">Elementos</th>
+                      {personalCols.orderedVisibleColumns.map((col) => (
+                        <th
+                          key={col.key}
+                          className={`p-2.5 whitespace-nowrap ${
+                            col.key === 'personal'
+                              ? ''
+                              : col.key === 'elementos'
+                              ? 'text-right'
+                              : 'text-center'
+                          }`}
+                        >
+                          {col.key === 'personal' ? (
+                            <span className="inline-flex items-center gap-1.5">
+                              <UserCheck className="w-3.5 h-3.5 text-blue-600" />
+                              <span>{col.label}</span>
+                            </span>
+                          ) : (
+                            col.label
+                          )}
+                        </th>
+                      ))}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                     {personalDiligenciamientoStats.length === 0 ? (
                       <tr>
-                        <td colSpan={6} className="p-3 text-slate-500 italic">
+                        <td colSpan={personalCols.orderedVisibleColumns.length} className="p-3 text-slate-500 italic">
                           Sin personal asignado en el período seleccionado.
                         </td>
                       </tr>
                     ) : (
                       personalDiligenciamientoStats.map((row) => (
                         <tr key={row.personal} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
-                          <td className="p-2.5 font-medium text-slate-800 dark:text-slate-200">{row.personal}</td>
-                          <td className="p-2.5 text-center font-mono tabular-nums font-bold text-blue-700 dark:text-blue-400">
-                            {row.expedientesTotal}
-                          </td>
-                          <td className="p-2.5 text-center font-mono tabular-nums font-bold text-indigo-600 dark:text-indigo-400">
-                            {row.informesDesignados}
-                          </td>
-                          <td className="p-2.5 text-center font-mono tabular-nums text-amber-600">{row.pendientes}</td>
-                          <td className="p-2.5 text-center font-mono tabular-nums text-emerald-600">{row.finalizados}</td>
-                          <td className="p-2.5 text-right font-mono tabular-nums font-bold text-teal-600">
-                            {row.elementosAsignados}
-                          </td>
+                          {personalCols.orderedVisibleColumns.map((col) => {
+                            switch (col.key) {
+                              case 'personal':
+                                return <td key={col.key} className="p-2.5 font-medium text-slate-800 dark:text-slate-200">{row.personal}</td>;
+                              case 'expedientes':
+                                return (
+                                  <td key={col.key} className="p-2.5 text-center font-mono tabular-nums font-bold text-blue-700 dark:text-blue-400">
+                                    {row.expedientesTotal}
+                                  </td>
+                                );
+                              case 'informes':
+                                return (
+                                  <td key={col.key} className="p-2.5 text-center font-mono tabular-nums font-bold text-indigo-600 dark:text-indigo-400">
+                                    {row.informesDesignados}
+                                  </td>
+                                );
+                              case 'pendientes':
+                                return <td key={col.key} className="p-2.5 text-center font-mono tabular-nums text-amber-600">{row.pendientes}</td>;
+                              case 'finalizados':
+                                return <td key={col.key} className="p-2.5 text-center font-mono tabular-nums text-emerald-600">{row.finalizados}</td>;
+                              case 'elementos':
+                                return (
+                                  <td key={col.key} className="p-2.5 text-right font-mono tabular-nums font-bold text-teal-600">
+                                    {row.elementosAsignados}
+                                  </td>
+                                );
+                              default:
+                                return null;
+                            }
+                          })}
                         </tr>
                       ))
                     )}
@@ -1390,47 +1609,88 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
           {/* Detail list of Informes Técnicos Designados */}
           {informesList.length > 0 && (
             <div className="space-y-2">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-[11px] font-bold uppercase text-slate-600 dark:text-slate-300">
                   Nómina de Informes Técnicos Designados ({informesList.length})
                 </span>
-                {informesList.length > 6 && (
-                  <button
-                    type="button"
-                    onClick={() => setShowAllInformes((v) => !v)}
-                    className="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline print:hidden"
-                  >
-                    {showAllInformes ? 'Ver menos' : `Ver los ${informesList.length} informes`}
-                  </button>
-                )}
+                <div className="flex items-center gap-2 print:hidden">
+                  <TableColumnsSelector
+                    columns={informesCols.columns}
+                    orderedColumns={informesCols.orderedColumns}
+                    visibleKeys={informesCols.visibleKeys}
+                    onToggle={informesCols.toggleColumn}
+                    onMoveColumn={informesCols.moveColumn}
+                    onReorderColumns={informesCols.reorderColumns}
+                    onResetPrincipales={informesCols.setPrincipales}
+                    onShowAll={informesCols.showAll}
+                    isUsingPrincipales={informesCols.isUsingPrincipales}
+                  />
+                  {informesList.length > 6 && (
+                    <button
+                      type="button"
+                      onClick={() => setShowAllInformes((v) => !v)}
+                      className="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline"
+                    >
+                      {showAllInformes ? 'Ver menos' : `Ver los ${informesList.length} informes`}
+                    </button>
+                  )}
+                </div>
               </div>
               <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
                 <table className="w-full text-left text-xs border-collapse">
                   <thead>
                     <tr className="bg-slate-50 dark:bg-slate-800/80 text-[10px] font-bold text-slate-600 dark:text-slate-300 uppercase border-b">
-                      <th className="p-2">N° Inf. Técnico</th>
-                      <th className="p-2">Expediente</th>
-                      <th className="p-2">Fecha Pericia</th>
-                      <th className="p-2">Personal a Cargo</th>
-                      <th className="p-2">Juzgado</th>
-                      <th className="p-2 text-right">Estado</th>
+                      {informesCols.orderedVisibleColumns.map((col) => (
+                        <th key={col.key} className={`p-2 whitespace-nowrap ${col.key === 'estado' ? 'text-right' : ''}`}>
+                          {col.label}
+                        </th>
+                      ))}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                     {(showAllInformes ? informesList : informesList.slice(0, 6)).map((inf, idx) => (
                       <tr key={`${inf.expedienteId || idx}-${inf.informeTecnicoNro}`} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
-                        <td className="p-2 font-mono tabular-nums font-bold text-indigo-700 dark:text-indigo-400">
-                          {inf.informeTecnicoNro}
-                        </td>
-                        <td className="p-2 font-mono tabular-nums">
-                          {inf.expedienteNro}/{inf.anio}
-                        </td>
-                        <td className="p-2 font-mono tabular-nums text-slate-600 dark:text-slate-400">
-                          {inf.fechaPericia}
-                        </td>
-                        <td className="p-2 font-medium text-slate-800 dark:text-slate-200">{inf.perito}</td>
-                        <td className="p-2 text-slate-600 dark:text-slate-300 truncate max-w-[200px]">{inf.juzgado}</td>
-                        <td className="p-2 text-right font-semibold text-slate-700 dark:text-slate-300">{inf.estado}</td>
+                        {informesCols.orderedVisibleColumns.map((col) => {
+                          switch (col.key) {
+                            case 'informeNro':
+                              return (
+                                <td key={col.key} className="p-2 font-mono tabular-nums font-bold text-indigo-700 dark:text-indigo-400">
+                                  {onNavigate ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => onNavigate('informes_tecnicos')}
+                                      className="hover:underline text-left"
+                                      title="Ver en módulo Informes Técnicos"
+                                    >
+                                      {inf.informeTecnicoNro}
+                                    </button>
+                                  ) : (
+                                    inf.informeTecnicoNro
+                                  )}
+                                </td>
+                              );
+                            case 'expediente':
+                              return (
+                                <td key={col.key} className="p-2 font-mono tabular-nums">
+                                  {inf.expedienteNro}/{inf.anio}
+                                </td>
+                              );
+                            case 'fechaPericia':
+                              return (
+                                <td key={col.key} className="p-2 font-mono tabular-nums text-slate-600 dark:text-slate-400">
+                                  {inf.fechaPericia}
+                                </td>
+                              );
+                            case 'perito':
+                              return <td key={col.key} className="p-2 font-medium text-slate-800 dark:text-slate-200">{inf.perito}</td>;
+                            case 'juzgado':
+                              return <td key={col.key} className="p-2 text-slate-600 dark:text-slate-300 truncate max-w-[200px]">{inf.juzgado}</td>;
+                            case 'estado':
+                              return <td key={col.key} className="p-2 text-right font-semibold text-slate-700 dark:text-slate-300">{inf.estado}</td>;
+                            default:
+                              return null;
+                          }
+                        })}
                       </tr>
                     ))}
                   </tbody>

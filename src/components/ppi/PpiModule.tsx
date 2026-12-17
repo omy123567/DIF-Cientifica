@@ -15,6 +15,8 @@ import {
   ShieldCheck,
   X,
   FileCheck,
+  FileCheck2,
+  FileSpreadsheet,
   Calendar
 } from 'lucide-react';
 import {
@@ -28,11 +30,27 @@ import { ExpedienteFormModal } from '../expedientes/ExpedienteFormModal';
 import { AttachmentZoomModal } from '../common/AttachmentZoomModal';
 import { PdfPreviewModal } from '../common/PdfPreviewModal';
 import { TableColumnDef, TableColumnsSelector, useTableColumns } from '../common/TableColumnsSelector';
+import { ConfigurableReportModal, ConfigurableReportField } from '../common/ConfigurableReportModal';
 import { drawSgpHeader, drawSgpSignatureBlock, applySgpPageFooters } from '../../utils/sgpPdfGenerator';
-import { db, sgpManager } from '../../db/dexieDb';
+import { sgpManager } from '../../db/dexieDb';
 import { usePermissions } from '../../context/PermissionsContext';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
+
+const PPI_REPORT_FIELDS: ConfigurableReportField[] = [
+  { key: 'expediente', label: 'Expediente', defaultVisible: true },
+  { key: 'subLabel', label: 'Oficio Judicial', defaultVisible: true },
+  { key: 'efectivo', label: 'Efectivo Involucrado', defaultVisible: true },
+  { key: 'plaza', label: 'Plaza', defaultVisible: true },
+  { key: 'dni', label: 'DNI', defaultVisible: false },
+  { key: 'juzgado', label: 'Juzgado Solicitante', defaultVisible: true },
+  { key: 'labor', label: 'Labor Requerida', defaultVisible: true },
+  { key: 'infTecnico', label: 'N° Informe Técnico', defaultVisible: true },
+  { key: 'estado', label: 'Estado', defaultVisible: true },
+  { key: 'fecha', label: 'Fecha Ingreso', defaultVisible: false },
+  { key: 'elevacion', label: 'Condición / Elevación', defaultVisible: true },
+  { key: 'caratulResumen', label: 'Carátula / Motivo', defaultVisible: false }
+];
 
 const PPI_COLUMNS: TableColumnDef[] = [
   { key: 'expediente', label: 'Expediente / Oficio', defaultVisible: true },
@@ -126,6 +144,7 @@ export const PpiModule: React.FC<PpiModuleProps> = ({
   const [viewingDetailCase, setViewingDetailCase] = useState<Expediente | null>(null);
   const [zoomImage, setZoomImage] = useState<{ src: string; title: string } | null>(null);
   const [previewPdf, setPreviewPdf] = useState<{ blob: Blob; title: string; filename: string } | null>(null);
+  const [isReportModalOpen, setIsReportModalOpen] = useState(false);
 
   const jerarquias = catalogs.filter((c) => c.category === 'Jerarquias').map((c) => c.value);
 
@@ -357,47 +376,42 @@ export const PpiModule: React.FC<PpiModuleProps> = ({
     });
   };
 
-  const handleExportCsv = () => {
-    if (!perms.canExport) return;
-    const headers = [
-      'Expediente',
-      'Oficio',
-      'Jerarquía PPI',
-      'Plaza',
-      'Apellido y Nombre PPI',
-      'DNI PPI',
-      'Detalles / Resumen',
-      'Juzgado',
-      'Requerimiento',
-      'Estado',
-      'Fecha',
-      'Condición Elevación'
-    ];
+  const reportRows = useMemo(() => {
+    return filteredList.map((item) => ({
+      expediente: item.actuacionLabel,
+      subLabel: item.subLabel,
+      efectivo: item.officers.map((o) => `${o.jerarquia} ${o.apellidoNombre}`.trim()).join(' / '),
+      plaza: item.officers.map((o) => o.plaza).join(' / '),
+      dni: item.officers.map((o) => o.dni).filter(Boolean).join(' / ') || '-',
+      juzgado: item.juzgado,
+      labor: item.requerimiento,
+      infTecnico: item.custom?.informeTecnicoNro ? `N° ${item.custom.informeTecnicoNro}/${item.expediente.anio}` : '-',
+      estado: item.estado,
+      fecha: item.fecha || '-',
+      elevacion: item.isDelivered ? `Elevado (${item.fechaElevacion || 'Formal'})` : 'No entregado',
+      caratulResumen: item.caratulaOrResumen || '-'
+    }));
+  }, [filteredList]);
 
-    const rows = filteredList.map((item) => [
-      `"${item.actuacionLabel}"`,
-      `"${item.subLabel}"`,
-      `"${item.officers.map((o) => o.jerarquia).join(' / ')}"`,
-      `"${item.officers.map((o) => o.plaza).join(' / ')}"`,
-      `"${item.officers.map((o) => o.apellidoNombre).join(' / ')}"`,
-      `"${item.officers.map((o) => o.dni).filter(Boolean).join(' / ')}"`,
-      `"${(item.officers.map((o) => o.observaciones).filter(Boolean).join(' | ') || item.caratulaOrResumen || '').replace(/"/g, '""')}"`,
-      `"${item.juzgado}"`,
-      `"${item.requerimiento}"`,
-      `"${item.estado}"`,
-      `"${item.fecha}"`,
-      `"${item.isDelivered ? 'Entregado' : 'No entregado'}"`
-    ]);
-
-    const csvContent = '\uFEFF' + [headers.join(';'), ...rows.map((r) => r.join(';'))].join('\n');
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `SISDIF_Causas_PPI_${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
+  const reportChartSummary = useMemo(() => ({
+    donutTitle: 'Situación de Oficio PPI',
+    donutCenterLabel: 'PPI',
+    donutItems: [
+      { label: 'Con Oficio', value: metrics.conOficio, color: '#0284C7' },
+      { label: 'Sin Oficio', value: metrics.sinOficio, color: '#EA580C' }
+    ],
+    barsTitle: 'Tramitación de Causas',
+    barsItems: [
+      { label: 'En Trámite', value: metrics.enTramite },
+      { label: 'Elevadas / Entregadas', value: metrics.elevados }
+    ],
+    kpis: [
+      { label: 'Total Causas PPI', value: metrics.total },
+      { label: 'Efectivos Registrados', value: metrics.totalOfficers },
+      { label: 'En Trámite', value: metrics.enTramite },
+      { label: 'Elevadas', value: metrics.elevados }
+    ]
+  }), [metrics]);
 
   return (
     <div className="space-y-6">
@@ -416,6 +430,14 @@ export const PpiModule: React.FC<PpiModuleProps> = ({
               Submódulo: Causas PPI
             </span>
           </div>
+          <button
+            type="button"
+            onClick={() => onNavigate('informes_tecnicos')}
+            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg font-bold text-indigo-700 dark:text-indigo-300 bg-white dark:bg-slate-800 border border-indigo-200 dark:border-indigo-800 hover:bg-indigo-50 transition-colors"
+          >
+            <FileCheck2 className="w-3.5 h-3.5" />
+            <span>Ir a Informes Técnicos</span>
+          </button>
         </div>
       )}
 
@@ -447,21 +469,22 @@ export const PpiModule: React.FC<PpiModuleProps> = ({
           {perms.canExport && (
             <>
               <button
-                onClick={handleExportPdf}
-                className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold bg-sky-950 hover:bg-sky-900 text-sky-200 border border-sky-800 rounded-xl transition-all shadow-xs"
-                title="Exportar reporte oficial en PDF"
+                type="button"
+                onClick={() => setIsReportModalOpen(true)}
+                className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white border border-emerald-500 rounded-xl transition-all shadow-xs"
+                title="Configurar reporte PDF, Excel, CSV o JSON con campos y vista previa"
               >
-                <Download className="w-3.5 h-3.5" />
-                <span>Reporte PDF</span>
+                <FileSpreadsheet className="w-3.5 h-3.5" />
+                <span>Reportes (PDF / Excel)</span>
               </button>
 
               <button
-                onClick={handleExportCsv}
-                className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-xl transition-all shadow-xs"
-                title="Exportar archivo CSV / Excel"
+                onClick={handleExportPdf}
+                className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold bg-sky-950 hover:bg-sky-900 text-sky-200 border border-sky-800 rounded-xl transition-all shadow-xs"
+                title="Vista rápida de reporte oficial en PDF"
               >
-                <FileText className="w-3.5 h-3.5" />
-                <span>Planilla CSV</span>
+                <Download className="w-3.5 h-3.5" />
+                <span>PDF Oficial</span>
               </button>
             </>
           )}
@@ -588,8 +611,11 @@ export const PpiModule: React.FC<PpiModuleProps> = ({
             {viewMode === 'table' && (
               <TableColumnsSelector
                 columns={colCfg.columns}
+                orderedColumns={colCfg.orderedColumns}
                 visibleKeys={colCfg.visibleKeys}
                 onToggle={colCfg.toggleColumn}
+                onMoveColumn={colCfg.moveColumn}
+                onReorderColumns={colCfg.reorderColumns}
                 onResetPrincipales={colCfg.setPrincipales}
                 onShowAll={colCfg.showAll}
                 isUsingPrincipales={colCfg.isUsingPrincipales}
@@ -901,14 +927,17 @@ export const PpiModule: React.FC<PpiModuleProps> = ({
             <table className="w-full text-left text-xs border-collapse">
               <thead>
                 <tr className="bg-sky-900/10 dark:bg-sky-950/40 text-sky-900 dark:text-sky-300 font-bold border-b border-sky-200 dark:border-sky-900 uppercase text-[10px]">
-                  {colCfg.isVisible('expediente') && <th className="py-3 px-4 whitespace-nowrap">Expediente</th>}
-                  {colCfg.isVisible('efectivo') && <th className="py-3 px-4 whitespace-nowrap">Efectivo PPI Involucrado</th>}
-                  {colCfg.isVisible('plaza') && <th className="py-3 px-4 whitespace-nowrap">Plaza</th>}
-                  {colCfg.isVisible('juzgado') && <th className="py-3 px-4 whitespace-nowrap">Juzgado Solicitante</th>}
-                  {colCfg.isVisible('labor') && <th className="py-3 px-4 whitespace-nowrap">Labor Requerida</th>}
-                  {colCfg.isVisible('infTecnico') && <th className="py-3 px-4 whitespace-nowrap">Inf. Técnico</th>}
-                  {colCfg.isVisible('estado') && <th className="py-3 px-4 whitespace-nowrap">Estado</th>}
-                  {colCfg.isVisible('elevacion') && <th className="py-3 px-4 whitespace-nowrap">Fecha / Elevación</th>}
+                  {colCfg.orderedVisibleColumns.map((col) => (
+                    <th key={col.key} className="py-3 px-4 whitespace-nowrap">
+                      {col.key === 'efectivo'
+                        ? 'Efectivo PPI Involucrado'
+                        : col.key === 'infTecnico'
+                        ? 'Inf. Técnico'
+                        : col.key === 'expediente'
+                        ? 'Expediente'
+                        : col.label}
+                    </th>
+                  ))}
                   <th className="py-3 px-4 text-right whitespace-nowrap">Acciones</th>
                 </tr>
               </thead>
@@ -918,86 +947,108 @@ export const PpiModule: React.FC<PpiModuleProps> = ({
                   const infTecNro = item.custom?.informeTecnicoNro;
                   return (
                     <tr key={item.key} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
-                      {colCfg.isVisible('expediente') && (
-                        <td className="py-3 px-4 font-mono font-bold text-sky-900 dark:text-sky-300 whitespace-nowrap">
-                          {item.actuacionLabel}
-                          <div className="text-[10px] text-slate-400 font-normal">
-                            {item.subLabel}
-                          </div>
-                        </td>
-                      )}
-
-                      {colCfg.isVisible('efectivo') && (
-                        <td className="py-3 px-4">
-                          <div className="space-y-1">
-                            {item.officers.map((o, oIdx) => (
-                              <div key={oIdx}>
-                                <div className="font-bold text-slate-900 dark:text-white">
-                                  {o.jerarquia} {o.apellidoNombre}
+                      {colCfg.orderedVisibleColumns.map((col) => {
+                        switch (col.key) {
+                          case 'expediente':
+                            return (
+                              <td key={col.key} className="py-3 px-4 font-mono font-bold text-sky-900 dark:text-sky-300 whitespace-nowrap">
+                                {item.actuacionLabel}
+                                <div className="text-[10px] text-slate-400 font-normal">
+                                  {item.subLabel}
                                 </div>
-                                {o.dni && (
-                                  <div className="text-[10px] text-slate-500 font-mono">
-                                    DNI: {o.dni}
-                                  </div>
+                              </td>
+                            );
+                          case 'efectivo':
+                            return (
+                              <td key={col.key} className="py-3 px-4">
+                                <div className="space-y-1">
+                                  {item.officers.map((o, oIdx) => (
+                                    <div key={oIdx}>
+                                      <div className="font-bold text-slate-900 dark:text-white">
+                                        {o.jerarquia} {o.apellidoNombre}
+                                      </div>
+                                      {o.dni && (
+                                        <div className="text-[10px] text-slate-500 font-mono">
+                                          DNI: {o.dni}
+                                        </div>
+                                      )}
+                                    </div>
+                                  ))}
+                                </div>
+                              </td>
+                            );
+                          case 'plaza':
+                            return (
+                              <td key={col.key} className="py-3 px-4 font-mono font-bold text-indigo-700 dark:text-indigo-400 whitespace-nowrap">
+                                {item.officers.map((o) => o.plaza).join(' / ')}
+                              </td>
+                            );
+                          case 'juzgado':
+                            return (
+                              <td key={col.key} className="py-3 px-4 max-w-xs truncate text-slate-700 dark:text-slate-300">
+                                {item.juzgado}
+                              </td>
+                            );
+                          case 'labor':
+                            return (
+                              <td key={col.key} className="py-3 px-4 font-semibold text-teal-700 dark:text-teal-400">
+                                {item.requerimiento}
+                              </td>
+                            );
+                          case 'infTecnico':
+                            return (
+                              <td key={col.key} className="py-3 px-4 font-mono font-bold text-indigo-700 dark:text-indigo-300 whitespace-nowrap">
+                                {infTecNro ? (
+                                  onNavigate ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => onNavigate('informes_tecnicos')}
+                                      className="hover:underline text-left"
+                                      title="Ver en módulo Informes Técnicos"
+                                    >
+                                      N° {infTecNro}/{exp.anio}
+                                    </button>
+                                  ) : (
+                                    `N° ${infTecNro}/${exp.anio}`
+                                  )
+                                ) : (
+                                  '-'
                                 )}
-                              </div>
-                            ))}
-                          </div>
-                        </td>
-                      )}
-
-                      {colCfg.isVisible('plaza') && (
-                        <td className="py-3 px-4 font-mono font-bold text-indigo-700 dark:text-indigo-400 whitespace-nowrap">
-                          {item.officers.map((o) => o.plaza).join(' / ')}
-                        </td>
-                      )}
-
-                      {colCfg.isVisible('juzgado') && (
-                        <td className="py-3 px-4 max-w-xs truncate text-slate-700 dark:text-slate-300">
-                          {item.juzgado}
-                        </td>
-                      )}
-
-                      {colCfg.isVisible('labor') && (
-                        <td className="py-3 px-4 font-semibold text-teal-700 dark:text-teal-400">
-                          {item.requerimiento}
-                        </td>
-                      )}
-
-                      {colCfg.isVisible('infTecnico') && (
-                        <td className="py-3 px-4 font-mono font-bold text-indigo-700 dark:text-indigo-300 whitespace-nowrap">
-                          {infTecNro ? `N° ${infTecNro}/${exp.anio}` : '-'}
-                        </td>
-                      )}
-
-                      {colCfg.isVisible('estado') && (
-                        <td className="py-3 px-4 whitespace-nowrap">
-                          <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                            item.estado === 'Elevado'
-                              ? 'bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300'
-                              : item.estado === 'Diligenciado'
-                              ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
-                              : 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
-                          }`}>
-                            {item.estado}
-                          </span>
-                        </td>
-                      )}
-
-                      {colCfg.isVisible('elevacion') && (
-                        <td className="py-3 px-4 whitespace-nowrap">
-                          {item.isDelivered ? (
-                            <span className="text-emerald-700 dark:text-emerald-400 font-bold text-[11px] flex items-center gap-1">
-                              <CheckCircle className="w-3 h-3" />
-                              {item.fechaElevacion || 'Elevado'}
-                            </span>
-                          ) : (
-                            <span className="text-amber-600 dark:text-amber-400 text-[11px]">
-                              No entregado
-                            </span>
-                          )}
-                        </td>
-                      )}
+                              </td>
+                            );
+                          case 'estado':
+                            return (
+                              <td key={col.key} className="py-3 px-4 whitespace-nowrap">
+                                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                                  item.estado === 'Elevado'
+                                    ? 'bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300'
+                                    : item.estado === 'Diligenciado'
+                                    ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
+                                    : 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
+                                }`}>
+                                  {item.estado}
+                                </span>
+                              </td>
+                            );
+                          case 'elevacion':
+                            return (
+                              <td key={col.key} className="py-3 px-4 whitespace-nowrap">
+                                {item.isDelivered ? (
+                                  <span className="text-emerald-700 dark:text-emerald-400 font-bold text-[11px] flex items-center gap-1">
+                                    <CheckCircle className="w-3 h-3" />
+                                    {item.fechaElevacion || 'Elevado'}
+                                  </span>
+                                ) : (
+                                  <span className="text-amber-600 dark:text-amber-400 text-[11px]">
+                                    No entregado
+                                  </span>
+                                )}
+                              </td>
+                            );
+                          default:
+                            return null;
+                        }
+                      })}
 
                       <td className="py-3 px-4 text-right whitespace-nowrap">
                         <div className="flex items-center justify-end gap-1.5">
@@ -1197,6 +1248,19 @@ export const PpiModule: React.FC<PpiModuleProps> = ({
           onClose={() => setPreviewPdf(null)}
         />
       )}
+
+      <ConfigurableReportModal
+        isOpen={isReportModalOpen}
+        onClose={() => setIsReportModalOpen(false)}
+        title="Registro de Causas PPI (Personal Policial Involucrado)"
+        subtitle={`Causas filtradas: ${filteredList.length} • ${metrics.totalOfficers} efectivos identificados`}
+        filenameBase="SISDIF_Causas_PPI"
+        sheetName="Causas PPI"
+        config={institutionalConfig}
+        fields={PPI_REPORT_FIELDS}
+        rows={reportRows}
+        chartSummary={reportChartSummary}
+      />
     </div>
   );
 };

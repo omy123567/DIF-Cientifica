@@ -468,7 +468,7 @@ function initializeSchema() {
       readOnly: 0,
       canExport: 1,
       canResetCounters: 0,
-      allowedModules: JSON.stringify(['dashboard', 'expedientes', 'sin_oficio', 'elementos', 'calendario', 'numerario', 'ppi', 'personal']),
+      allowedModules: JSON.stringify(['dashboard', 'expedientes', 'sin_oficio', 'elementos', 'informes_tecnicos', 'calendario', 'numerario', 'ppi', 'personal']),
       allDelegacionesAccess: 0,
       canAdminModules: 0,
       isSystem: 1
@@ -482,7 +482,7 @@ function initializeSchema() {
       readOnly: 0,
       canExport: 1,
       canResetCounters: 0,
-      allowedModules: JSON.stringify(['dashboard', 'expedientes', 'sin_oficio', 'elementos', 'calendario', 'numerario', 'ppi', 'personal']),
+      allowedModules: JSON.stringify(['dashboard', 'expedientes', 'sin_oficio', 'elementos', 'informes_tecnicos', 'calendario', 'numerario', 'ppi', 'personal']),
       allDelegacionesAccess: 0,
       canAdminModules: 0,
       isSystem: 1
@@ -496,7 +496,7 @@ function initializeSchema() {
       readOnly: 0,
       canExport: 1,
       canResetCounters: 0,
-      allowedModules: JSON.stringify(['dashboard', 'expedientes', 'sin_oficio', 'elementos', 'calendario', 'numerario', 'ppi']),
+      allowedModules: JSON.stringify(['dashboard', 'expedientes', 'sin_oficio', 'elementos', 'informes_tecnicos', 'calendario', 'numerario', 'ppi']),
       allDelegacionesAccess: 0,
       canAdminModules: 0,
       isSystem: 0
@@ -510,7 +510,7 @@ function initializeSchema() {
       readOnly: 0,
       canExport: 1,
       canResetCounters: 1,
-      allowedModules: JSON.stringify(['dashboard', 'expedientes', 'sin_oficio', 'elementos', 'calendario', 'numerario', 'ppi', 'personal']),
+      allowedModules: JSON.stringify(['dashboard', 'expedientes', 'sin_oficio', 'elementos', 'informes_tecnicos', 'calendario', 'numerario', 'ppi', 'personal']),
       allDelegacionesAccess: 0,
       canAdminModules: 0,
       isSystem: 0
@@ -524,7 +524,7 @@ function initializeSchema() {
       readOnly: 1,
       canExport: 1,
       canResetCounters: 0,
-      allowedModules: JSON.stringify(['dashboard', 'tareas', 'expedientes', 'sin_oficio', 'elementos', 'calendario', 'numerario', 'ppi', 'personal']),
+      allowedModules: JSON.stringify(['dashboard', 'tareas', 'expedientes', 'sin_oficio', 'elementos', 'informes_tecnicos', 'calendario', 'numerario', 'ppi', 'personal']),
       allDelegacionesAccess: 1,
       canAdminModules: 0,
       isSystem: 0
@@ -539,7 +539,7 @@ function initializeSchema() {
       canExport: 1,
       canResetCounters: 1,
       canConfigurePlazos: 1,
-      allowedModules: JSON.stringify(['dashboard', 'tareas', 'expedientes', 'sin_oficio', 'elementos', 'calendario', 'numerario', 'ppi', 'personal', 'membrete', 'catalogos', 'respaldos', 'usuarios']),
+      allowedModules: JSON.stringify(['dashboard', 'tareas', 'expedientes', 'sin_oficio', 'elementos', 'informes_tecnicos', 'calendario', 'numerario', 'ppi', 'personal', 'membrete', 'catalogos', 'respaldos', 'usuarios', 'roles']),
       allDelegacionesAccess: 0,
       canAdminModules: 1,
       isSystem: 1
@@ -554,7 +554,7 @@ function initializeSchema() {
       canExport: 1,
       canResetCounters: 1,
       canConfigurePlazos: 1,
-      allowedModules: JSON.stringify(['dashboard', 'tareas', 'expedientes', 'sin_oficio', 'elementos', 'calendario', 'numerario', 'ppi', 'personal', 'membrete', 'catalogos', 'respaldos', 'usuarios', 'modulos', 'auditoria']),
+      allowedModules: JSON.stringify(['dashboard', 'tareas', 'expedientes', 'sin_oficio', 'elementos', 'informes_tecnicos', 'calendario', 'numerario', 'ppi', 'personal', 'membrete', 'catalogos', 'respaldos', 'usuarios', 'roles', 'modulos', 'auditoria']),
       allDelegacionesAccess: 1,
       canAdminModules: 1,
       isSystem: 1
@@ -600,9 +600,9 @@ function initializeSchema() {
   const countUsers = db.prepare('SELECT count(*) as count FROM users').get() as { count: number };
   if (countUsers.count === 0) {
     const allModules = [
-      'dashboard', 'tareas', 'expedientes', 'sin_oficio', 'elementos', 'calendario', 'numerario', 'ppi',
+      'dashboard', 'tareas', 'expedientes', 'sin_oficio', 'elementos', 'informes_tecnicos', 'calendario', 'numerario', 'ppi',
       'personal',
-      'membrete', 'catalogos', 'respaldos', 'usuarios', 'modulos', 'auditoria'
+      'membrete', 'catalogos', 'respaldos', 'usuarios', 'roles', 'modulos', 'auditoria'
     ];
 
     const defaultUsers: SisPolUser[] = [
@@ -1200,6 +1200,97 @@ function initializeSchema() {
     }
   } catch (err) {
     console.warn('[D.I.F. Migration v6 Sin Oficio Warning]:', err);
+  }
+
+  // One-time idempotent migration v7: add 'informes_tecnicos', 'roles' and seed 'Dependencia' catalog
+  try {
+    const v7Done = db.prepare("SELECT valueJson FROM app_settings WHERE key = 'migrated_informes_roles_dependencia_v1'").get();
+    if (!v7Done) {
+      const addV7Modules = (raw: string | null | undefined, grantRoles: boolean): string[] => {
+        const parsed = (() => {
+          try { return JSON.parse(raw || '[]'); } catch { return []; }
+        })();
+        const list: string[] = Array.isArray(parsed) ? [...parsed] : [];
+        if (!list.includes('informes_tecnicos')) {
+          const elemIdx = list.indexOf('elementos');
+          const expIdx = list.indexOf('expedientes');
+          const insertIdx = elemIdx >= 0 ? elemIdx + 1 : expIdx >= 0 ? expIdx + 1 : list.length;
+          list.splice(insertIdx, 0, 'informes_tecnicos');
+        }
+        if (grantRoles && !list.includes('roles')) {
+          const usrIdx = list.indexOf('usuarios');
+          if (usrIdx >= 0) list.splice(usrIdx + 1, 0, 'roles');
+          else list.push('roles');
+        }
+        return list;
+      };
+
+      const roleRows = db.prepare('SELECT id, nombre, allowedModules FROM custom_roles').all() as { id: number; nombre: string; allowedModules: string }[];
+      const updRole = db.prepare('UPDATE custom_roles SET allowedModules = ? WHERE id = ?');
+      for (const r of roleRows) {
+        const mods = (() => { try { return JSON.parse(r.allowedModules || '[]'); } catch { return []; } })();
+        const shouldGrantRoles = r.nombre === 'superusuario' || r.nombre === 'Administrador' || (Array.isArray(mods) && mods.includes('usuarios'));
+        updRole.run(JSON.stringify(addV7Modules(r.allowedModules, shouldGrantRoles)), r.id);
+      }
+
+      const userRows = db.prepare('SELECT id, rol, allowedModules FROM users').all() as { id: number; rol: string; allowedModules: string }[];
+      const updUser = db.prepare('UPDATE users SET allowedModules = ? WHERE id = ?');
+      for (const u of userRows) {
+        const mods = (() => { try { return JSON.parse(u.allowedModules || '[]'); } catch { return []; } })();
+        const shouldGrantRoles = u.rol === 'superusuario' || u.rol === 'Administrador' || (Array.isArray(mods) && mods.includes('usuarios'));
+        updUser.run(JSON.stringify(addV7Modules(u.allowedModules, shouldGrantRoles)), u.id);
+      }
+
+      const navRow = db.prepare("SELECT valueJson FROM app_settings WHERE key = 'nav_modules'").get() as { valueJson: string } | undefined;
+      if (navRow?.valueJson) {
+        try {
+          const navList = JSON.parse(navRow.valueJson);
+          if (Array.isArray(navList)) {
+            if (!navList.some((m: any) => m?.id === 'informes_tecnicos')) {
+              const elemIdx = navList.findIndex((m: any) => m?.id === 'elementos');
+              const expIdx = navList.findIndex((m: any) => m?.id === 'expedientes');
+              const insertIdx = elemIdx >= 0 ? elemIdx + 1 : expIdx >= 0 ? expIdx + 1 : navList.length;
+              navList.splice(insertIdx, 0, {
+                id: 'informes_tecnicos',
+                label: 'Informes Técnicos',
+                iconName: 'FileCheck2',
+                order: insertIdx + 1,
+                enabled: true,
+                parentModuleId: null
+              });
+            }
+            if (!navList.some((m: any) => m?.id === 'roles')) {
+              const usrIdx = navList.findIndex((m: any) => m?.id === 'usuarios');
+              const insertIdx = usrIdx >= 0 ? usrIdx + 1 : navList.length;
+              navList.splice(insertIdx, 0, {
+                id: 'roles',
+                label: 'Roles',
+                iconName: 'Shield',
+                order: insertIdx + 1,
+                enabled: true,
+                parentModuleId: 'usuarios'
+              });
+            }
+            const normalized = navList.map((m: any, idx: number) => ({ ...m, order: idx + 1 }));
+            db.prepare("UPDATE app_settings SET valueJson = ? WHERE key = 'nav_modules'").run(JSON.stringify(normalized));
+          }
+        } catch {}
+      }
+
+      const existingDepCount = db.prepare("SELECT count(*) as count FROM dynamic_catalogs WHERE category = 'Dependencia'").get() as { count: number };
+      if (existingDepCount.count === 0) {
+        const depDefaults = initialCatalogsList.filter((c) => c.category === 'Dependencia');
+        const insDep = db.prepare("INSERT INTO dynamic_catalogs (category, value, delegacionId) VALUES ('Dependencia', ?, NULL)");
+        for (const d of depDefaults) {
+          insDep.run(d.value);
+        }
+      }
+
+      db.prepare("INSERT INTO app_settings (key, valueJson) VALUES ('migrated_informes_roles_dependencia_v1', ?)")
+        .run(JSON.stringify({ at: new Date().toISOString() }));
+    }
+  } catch (err) {
+    console.warn('[D.I.F. Migration v7 Informes/Roles/Dependencia Warning]:', err);
   }
 }
 
@@ -5185,17 +5276,25 @@ function setupApiRoutes(app: express.Express) {
       }
       const { id, delegacionId } = req.body || {};
       const cleanCategory = String(req.body?.category || '').trim();
-      const cleanValue = String(req.body?.value || '').trim();
+      const cleanValue = String(req.body?.value || '').trim().replace(/\s+/g, ' ');
       if (!cleanCategory || !cleanValue) {
         return res.status(400).json({ error: 'Categoría y valor son obligatorios.' });
       }
-      if (!id) {
-        const existing = db
-          .prepare('SELECT id, value FROM dynamic_catalogs WHERE category = ? AND LOWER(TRIM(value)) = LOWER(?)')
-          .get(cleanCategory, cleanValue) as { id: number; value: string } | undefined;
-        if (existing) {
-          return res.json({ id: existing.id, success: true, duplicate: true });
-        }
+      const normalizedTarget = cleanValue.toLowerCase();
+      const existingRows = db
+        .prepare('SELECT id, value FROM dynamic_catalogs WHERE category = ?')
+        .all(cleanCategory) as { id: number; value: string }[];
+      const dup = existingRows.find(
+        (r) =>
+          (!id || Number(r.id) !== Number(id)) &&
+          String(r.value || '').trim().replace(/\s+/g, ' ').toLowerCase() === normalizedTarget
+      );
+      if (dup) {
+        return res.status(409).json({
+          error: `La opción "${dup.value}" ya se encuentra cargada en ${cleanCategory} (sin distinción de mayúsculas/minúsculas).`,
+          existingId: dup.id,
+          duplicate: true
+        });
       }
       const stmt = db.prepare('INSERT OR REPLACE INTO dynamic_catalogs (id, category, value, delegacionId) VALUES (?, ?, ?, ?)');
       const info = stmt.run(id || null, cleanCategory, cleanValue, delegacionId || null);

@@ -106,8 +106,6 @@ Plataforma web integral de gestión operativa, pericial y administrativa diseña
    ```env
    PORT=3000
    NODE_ENV=development
-   # Clave secreta opcional (mín. 32 caracteres) para firmar tokens/cookies de sesión
-   # SESSION_SECRET=tu_clave_secreta_larga_y_aleatoria
    # Orígenes CORS adicionales separados por coma si aplica
    # ALLOWED_ORIGINS=https://tu-dominio.gob.ar
    ```
