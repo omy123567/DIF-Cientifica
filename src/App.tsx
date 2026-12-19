@@ -27,6 +27,8 @@ import { OfflineIndicator } from './components/pwa/OfflineIndicator';
 import { CustomModuleView } from './components/common/CustomModuleView';
 import { AuditoriaModule } from './components/auditoria/AuditoriaModule';
 import { InformesTecnicosModule } from './components/informes/InformesTecnicosModule';
+import { NotificacionesModule } from './components/notificaciones/NotificacionesModule';
+import { SeguimientoExpedientesModule } from './components/seguimiento/SeguimientoExpedientesModule';
 import { PermissionsProvider, resolveUserPermissions } from './context/PermissionsContext';
 import { getExpedienteDeadlineStatus } from './utils/deadlineHelper';
 import { getInformeTecnicoSerie } from './utils/informeTecnicoHelper';
@@ -93,6 +95,7 @@ export default function App() {
   const [isChangePasswordOpen, setIsChangePasswordOpen] = useState(false);
   const [isTwoFactorOpen, setIsTwoFactorOpen] = useState(false);
   const [isModuleAdminOpen, setIsModuleAdminOpen] = useState(false);
+  const [unreadNotificationsCount, setUnreadNotificationsCount] = useState<number>(0);
 
   // Dark / Light Mode
   const [isDarkMode, setIsDarkMode] = useState<boolean>(() => {
@@ -186,6 +189,37 @@ export default function App() {
     });
     return () => unsubscribe();
   }, [refreshData]);
+
+  // Poll unread notifications count for current user
+  useEffect(() => {
+    if (!currentUser?.id) {
+      setUnreadNotificationsCount(0);
+      return;
+    }
+    let active = true;
+    const fetchUnread = async () => {
+      const res = await sgpManager.getNotificaciones(false);
+      if (active) {
+        setUnreadNotificationsCount(res.unreadCount);
+      }
+    };
+    fetchUnread();
+    const interval = setInterval(fetchUnread, 15000);
+    const onUpdated = () => {
+      fetchUnread();
+    };
+    const onFocus = () => {
+      fetchUnread();
+    };
+    window.addEventListener('sispol:notificaciones-updated', onUpdated);
+    window.addEventListener('focus', onFocus);
+    return () => {
+      active = false;
+      clearInterval(interval);
+      window.removeEventListener('sispol:notificaciones-updated', onUpdated);
+      window.removeEventListener('focus', onFocus);
+    };
+  }, [currentUser?.id]);
 
   // Single division (División Informática Forense) - fixed delegationId = 1
 
@@ -498,9 +532,11 @@ export default function App() {
   const counts = {
     tareas: 0,
     expedientes: urgentExpedientesCount,
+    seguimiento_expedientes: 0,
     sin_oficio: sinOficioCount,
     elementos: pendingElementosCount,
     informes_tecnicos: pendingInformesCount,
+    notificaciones: unreadNotificationsCount,
     numerario: 0,
     ppi: 0,
     personal: 0
@@ -537,6 +573,8 @@ export default function App() {
         isDarkMode={isDarkMode}
         onToggleDarkMode={() => setIsDarkMode(!isDarkMode)}
         onOpenModuleAdmin={canAdminModules ? () => setIsModuleAdminOpen(true) : undefined}
+        unreadNotificationsCount={unreadNotificationsCount}
+        onOpenNotifications={() => setCurrentModule('notificaciones')}
       />
 
       <div className="flex-1 flex flex-row w-full max-w-full min-w-0 overflow-x-hidden">
@@ -606,6 +644,17 @@ export default function App() {
             />
           )}
 
+          {currentModule === 'seguimiento_expedientes' && (
+            <SeguimientoExpedientesModule
+              expedientes={filteredData.expedientes}
+              elementosPeritados={filteredData.elementosPeritados || []}
+              personalList={filteredData.personal}
+              catalogs={filteredData.dynamicCatalogs}
+              institutionalConfig={institutionalConfig}
+              onNavigate={(mod) => setCurrentModule(mod)}
+            />
+          )}
+
           {currentModule === 'sin_oficio' && (
             <ExpedientesModule
               mode="sin_oficio"
@@ -628,6 +677,7 @@ export default function App() {
               personalList={filteredData.personal}
               catalogs={filteredData.dynamicCatalogs}
               institutionalConfig={institutionalConfig}
+              currentUser={currentUser}
               delegacionId={activeDelegacionId}
               onRefresh={refreshData}
               onNavigate={(mod) => setCurrentModule(mod)}
@@ -641,6 +691,17 @@ export default function App() {
               personalList={filteredData.personal}
               catalogs={filteredData.dynamicCatalogs}
               institutionalConfig={institutionalConfig}
+              currentUser={currentUser}
+              onRefresh={refreshData}
+              onNavigate={(mod) => setCurrentModule(mod)}
+            />
+          )}
+
+          {currentModule === 'notificaciones' && (
+            <NotificacionesModule
+              currentUser={currentUser}
+              expedientes={filteredData.expedientes}
+              elementosPeritados={filteredData.elementosPeritados || []}
               onRefresh={refreshData}
               onNavigate={(mod) => setCurrentModule(mod)}
             />
@@ -735,9 +796,11 @@ export default function App() {
             'dashboard',
             'tareas',
             'expedientes',
+            'seguimiento_expedientes',
             'sin_oficio',
             'elementos',
             'informes_tecnicos',
+            'notificaciones',
             'calendario',
             'numerario',
             'ppi',

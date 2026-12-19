@@ -28,7 +28,8 @@ import {
   Personal,
   DynamicCatalog,
   InstitutionalConfig,
-  ExpedienteCustomFields
+  ExpedienteCustomFields,
+  SisPolUser
 } from '../../types/sgp';
 import { sgpManager } from '../../db/dexieDb';
 import { usePermissions } from '../../context/PermissionsContext';
@@ -36,6 +37,11 @@ import { ConfirmDialog } from '../common/ConfirmDialog';
 import { PdfPreviewModal } from '../common/PdfPreviewModal';
 import { TableColumnDef, TableColumnsSelector, useTableColumns } from '../common/TableColumnsSelector';
 import { ConfigurableReportModal, ConfigurableReportField } from '../common/ConfigurableReportModal';
+import {
+  useViewModePagination,
+  ViewModeToolbar,
+  PaginationFooter
+} from '../common/ViewModePagination';
 import {
   generateElementosPeritadosReportDoc,
   SgpPaperSize,
@@ -47,6 +53,10 @@ import {
   splitLegacyColorEstado,
   formatColorEstadoDisplay
 } from '../../utils/elementoFieldProfile';
+import {
+  getCustodiaMeta,
+  normalizeCustodiaEstado
+} from '../../utils/custodiaHelper';
 
 const ELEMENTOS_REPORT_FIELDS: ConfigurableReportField[] = [
   { key: 'expediente', label: 'Expediente / Año', defaultVisible: true },
@@ -60,6 +70,8 @@ const ELEMENTOS_REPORT_FIELDS: ConfigurableReportField[] = [
   { key: 'colorEstado', label: 'Color / Estado Físico', defaultVisible: false },
   { key: 'tareaRealizada', label: 'Tarea Realizada', defaultVisible: true },
   { key: 'estadoPericia', label: 'Estado Pericia', defaultVisible: true },
+  { key: 'custodiaEstado', label: 'Estado de Custodia', defaultVisible: true },
+  { key: 'custodiaResponsable', label: 'Custodio / Depósito', defaultVisible: true },
   { key: 'fechaPericia', label: 'Fecha de Pericia', defaultVisible: false },
   { key: 'personalDiligenciamiento', label: 'Personal a Cargo', defaultVisible: true },
   { key: 'operador', label: 'Operador', defaultVisible: false },
@@ -75,6 +87,7 @@ const ELEMENTOS_COLUMNS: TableColumnDef[] = [
   { key: 'identificacion', label: 'Identificación Técnica', defaultVisible: true },
   { key: 'tarea', label: 'Tarea Realizada', defaultVisible: false },
   { key: 'pericia', label: 'Pericia / Responsable', defaultVisible: false },
+  { key: 'custodia', label: 'Custodia / Seguimiento', defaultVisible: true },
   { key: 'estado', label: 'Estado Pericia', defaultVisible: true }
 ];
 
@@ -84,6 +97,7 @@ interface ElementosPeritadosModuleProps {
   personalList: Personal[];
   catalogs: DynamicCatalog[];
   institutionalConfig: InstitutionalConfig;
+  currentUser?: SisPolUser;
   delegacionId?: number;
   onRefresh: () => void;
   onNavigate?: (module: string) => void;
@@ -124,6 +138,7 @@ export const ElementosPeritadosModule: React.FC<ElementosPeritadosModuleProps> =
   personalList = [],
   catalogs = [],
   institutionalConfig,
+  currentUser,
   delegacionId = 1,
   onRefresh,
   onNavigate
@@ -137,6 +152,7 @@ export const ElementosPeritadosModule: React.FC<ElementosPeritadosModuleProps> =
   const [filterMarca, setFilterMarca] = useState('');
   const [filterTarea, setFilterTarea] = useState('');
   const [filterEstado, setFilterEstado] = useState('');
+  const [filterCustodia, setFilterCustodia] = useState('');
   const [filterYear, setFilterYear] = useState('');
   const [showFilters, setShowFilters] = useState(true);
 
@@ -240,8 +256,8 @@ export const ElementosPeritadosModule: React.FC<ElementosPeritadosModuleProps> =
     return Array.from(yrs).sort().reverse();
   }, [elementos, expedientes]);
 
-  // Filtered elements
-  const filteredElementos = useMemo(() => {
+  // Base filtered elements (all filters except custodia — drives legend counts)
+  const baseFilteredElementos = useMemo(() => {
     return elementos.filter((el) => {
       if (filterTipo && el.elemento !== filterTipo) return false;
       if (filterMarca && el.marca !== filterMarca) return false;
@@ -268,7 +284,10 @@ export const ElementosPeritadosModule: React.FC<ElementosPeritadosModuleProps> =
           el.color,
           el.estadoFisico,
           el.colorEstado,
-          el.observaciones
+          el.observaciones,
+          el.custodiaUsuarioNombre,
+          el.custodiaPendienteParaNombre,
+          el.custodiaDepositoUbicacion
         ]
           .filter(Boolean)
           .join(' ')
@@ -278,6 +297,17 @@ export const ElementosPeritadosModule: React.FC<ElementosPeritadosModuleProps> =
       return true;
     });
   }, [elementos, filterTipo, filterMarca, filterTarea, filterEstado, filterYear, searchTerm]);
+
+  // Filtered elements
+  const filteredElementos = useMemo(() => {
+    if (!filterCustodia) return baseFilteredElementos;
+    return baseFilteredElementos.filter((el) => normalizeCustodiaEstado(el.custodiaEstado) === filterCustodia);
+  }, [baseFilteredElementos, filterCustodia]);
+
+  const viewPager = useViewModePagination('elementos', filteredElementos, {
+    defaultViewMode: 'tabla',
+    defaultPageSize: 20
+  });
 
   // KPI Metrics
   const stats = useMemo(() => {
@@ -372,9 +402,10 @@ export const ElementosPeritadosModule: React.FC<ElementosPeritadosModuleProps> =
     if (filterMarca) c++;
     if (filterTarea) c++;
     if (filterEstado) c++;
+    if (filterCustodia) c++;
     if (filterYear) c++;
     return c;
-  }, [searchTerm, filterTipo, filterMarca, filterTarea, filterEstado, filterYear]);
+  }, [searchTerm, filterTipo, filterMarca, filterTarea, filterEstado, filterCustodia, filterYear]);
 
   const handleClearFilters = () => {
     setSearchTerm('');
@@ -382,6 +413,7 @@ export const ElementosPeritadosModule: React.FC<ElementosPeritadosModuleProps> =
     setFilterMarca('');
     setFilterTarea('');
     setFilterEstado('');
+    setFilterCustodia('');
     setFilterYear('');
   };
 
@@ -655,25 +687,37 @@ export const ElementosPeritadosModule: React.FC<ElementosPeritadosModuleProps> =
   };
 
   const reportRows = useMemo(() => {
-    return filteredElementos.map((el) => ({
-      expediente: `${el.expedienteNro || '-'}/${el.anio || '-'}`,
-      informeTecnicoNro: el.informeTecnicoNro || '-',
-      elemento: el.elemento || '-',
-      marca: el.marca || '-',
-      modelo: el.modelo || '-',
-      serie: el.serie || '-',
-      imei: el.imei || '-',
-      capacidad: el.capacidad || '-',
-      colorEstado: formatColorEstadoDisplay(el) || '-',
-      tareaRealizada: el.tareaRealizada || '-',
-      estadoPericia: el.estadoPericia || 'Pendiente',
-      fechaPericia: el.fechaPericia || '-',
-      personalDiligenciamiento: el.personalDiligenciamiento || '-',
-      operador: el.operador || '-',
-      caratula: el.caratula || '-',
-      resultadoDetalle: el.resultadoDetalle || '-',
-      observaciones: el.observaciones || '-'
-    }));
+    return filteredElementos.map((el) => {
+      const cState = normalizeCustodiaEstado(el.custodiaEstado);
+      const cMeta = getCustodiaMeta(cState);
+      const responsable =
+        cState === 'EN_DEPOSITO'
+          ? `Depósito: ${el.custodiaDepositoUbicacion || 'Sin ubicación'}`
+          : cState === 'EN_ESPERA_RECEPCION' || cState === 'TRANSFERIDO_PENDIENTE'
+          ? `Pendiente: ${el.custodiaPendienteParaNombre || '-'}`
+          : el.custodiaUsuarioNombre || '-';
+      return {
+        expediente: `${el.expedienteNro || '-'}/${el.anio || '-'}`,
+        informeTecnicoNro: el.informeTecnicoNro || '-',
+        elemento: el.elemento || '-',
+        marca: el.marca || '-',
+        modelo: el.modelo || '-',
+        serie: el.serie || '-',
+        imei: el.imei || '-',
+        capacidad: el.capacidad || '-',
+        colorEstado: formatColorEstadoDisplay(el) || '-',
+        tareaRealizada: el.tareaRealizada || '-',
+        estadoPericia: el.estadoPericia || 'Pendiente',
+        custodiaEstado: cMeta.label,
+        custodiaResponsable: responsable,
+        fechaPericia: el.fechaPericia || '-',
+        personalDiligenciamiento: el.personalDiligenciamiento || '-',
+        operador: el.operador || '-',
+        caratula: el.caratula || '-',
+        resultadoDetalle: el.resultadoDetalle || '-',
+        observaciones: el.observaciones || '-'
+      };
+    });
   }, [filteredElementos]);
 
   const reportChartSummary = useMemo(() => ({
@@ -1122,40 +1166,213 @@ export const ElementosPeritadosModule: React.FC<ElementosPeritadosModuleProps> =
         )}
       </div>
 
-      {/* Table */}
+      {/* View Mode & Pagination Toolbar */}
+      <ViewModeToolbar
+        viewMode={viewPager.viewMode}
+        onChangeViewMode={viewPager.setViewMode}
+        pageSize={viewPager.pageSize}
+        onChangePageSize={viewPager.setPageSize}
+        totalItems={viewPager.totalItems}
+        startIndex={viewPager.startIndex}
+        endIndex={viewPager.endIndex}
+      />
+
+      {/* Empty State */}
+      {viewPager.paginatedItems.length === 0 ? (
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 py-12 px-4 text-center text-slate-400">
+          <Cpu className="w-9 h-9 mx-auto mb-2 text-slate-300 dark:text-slate-700" />
+          <p className="font-bold text-sm text-slate-600 dark:text-slate-300">
+            No hay elementos peritados registrados bajo los filtros actuales
+          </p>
+          <p className="text-xs mt-1">
+            Puede agregar elementos desde el botón &quot;+ Nuevo Elemento&quot; o directamente desde las Acciones de un Expediente.
+          </p>
+        </div>
+      ) : viewPager.viewMode === 'cuadricula' ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
+          {viewPager.paginatedItems.map((el) => {
+            const cState = normalizeCustodiaEstado(el.custodiaEstado);
+            const cMeta = getCustodiaMeta(cState);
+            return (
+              <div
+                key={el.id}
+                className={`${cMeta.borderLeftClass} bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-xs flex flex-col justify-between gap-3`}
+              >
+                <div className="space-y-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="inline-flex items-center gap-1.5 font-bold text-sm text-slate-900 dark:text-white">
+                        <Smartphone className="w-4 h-4 text-blue-500 shrink-0" />
+                        <span className="truncate">{el.elemento}</span>
+                      </div>
+                      <div className="text-xs text-slate-500 font-semibold truncate">
+                        {el.marca || '-'} {el.modelo || ''}
+                      </div>
+                    </div>
+                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border shrink-0 ${getEstadoBadge(el.estadoPericia)}`}>
+                      {el.estadoPericia || 'Pendiente'}
+                    </span>
+                  </div>
+
+                  <div className="text-[11px] font-mono text-blue-700 dark:text-blue-400 font-bold">
+                    Expte. N° {el.expedienteNro || '-'}/{el.anio || '-'}
+                    {el.informeTecnicoNro && (
+                      <span className="ml-2 text-indigo-600 dark:text-indigo-300">
+                        • Inf. {el.informeTecnicoNro}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="text-[11px] font-mono text-slate-600 dark:text-slate-300 space-y-0.5">
+                    {el.serie && <div>S/N: {el.serie}</div>}
+                    {el.imei && <div>IMEI: {el.imei}</div>}
+                    {el.capacidad && <div>Cap.: {el.capacidad}</div>}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                    <span className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full border ${cMeta.badgeClass}`}>
+                      <span className={`w-1.5 h-1.5 rounded-full ${cMeta.dotClass}`} />
+                      {cMeta.shortLabel}
+                    </span>
+                    {onNavigate && (
+                      <button
+                        type="button"
+                        onClick={() => onNavigate('informes_tecnicos')}
+                        className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline"
+                      >
+                        Gestionar custodia →
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-end gap-1 pt-2 border-t border-slate-100 dark:border-slate-800">
+                  <button
+                    type="button"
+                    onClick={() => setViewingElemento(el)}
+                    className="p-1.5 text-slate-500 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950/50 rounded-lg"
+                    title="Ver Ficha Técnica"
+                  >
+                    <Eye className="w-4 h-4" />
+                  </button>
+                  {perms.canEdit && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => handleOpenResultados(el)}
+                        className="p-1.5 text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 rounded-lg"
+                        title="Cargar Resultado"
+                      >
+                        <ClipboardCheck className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleOpenEdit(el)}
+                        className="p-1.5 text-slate-500 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/50 rounded-lg"
+                        title="Editar"
+                      >
+                        <Edit className="w-4 h-4" />
+                      </button>
+                    </>
+                  )}
+                  {perms.canDelete && (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDelete(el)}
+                      className="p-1.5 text-slate-500 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 rounded-lg"
+                      title="Eliminar"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      ) : viewPager.viewMode === 'lista' ? (
+        <div className="space-y-2">
+          {viewPager.paginatedItems.map((el) => {
+            const cState = normalizeCustodiaEstado(el.custodiaEstado);
+            const cMeta = getCustodiaMeta(cState);
+            return (
+              <div
+                key={el.id}
+                className={`${cMeta.borderLeftClass} bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl px-4 py-3 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3`}
+              >
+                <div className="min-w-0 space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-bold text-sm text-slate-900 dark:text-white">
+                      {el.elemento} — {el.marca || '-'} {el.modelo || ''}
+                    </span>
+                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${getEstadoBadge(el.estadoPericia)}`}>
+                      {el.estadoPericia || 'Pendiente'}
+                    </span>
+                    <span className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full border ${cMeta.badgeClass}`}>
+                      <span className={`w-1.5 h-1.5 rounded-full ${cMeta.dotClass}`} />
+                      {cMeta.shortLabel}
+                    </span>
+                  </div>
+                  <div className="text-[11px] text-slate-500 flex flex-wrap gap-x-3 gap-y-0.5 font-mono">
+                    <span className="text-blue-700 dark:text-blue-400 font-bold">
+                      Expte. {el.expedienteNro || '-'}/{el.anio || '-'}
+                    </span>
+                    {el.informeTecnicoNro && <span>Inf. {el.informeTecnicoNro}</span>}
+                    {el.serie && <span>S/N: {el.serie}</span>}
+                    {el.imei && <span>IMEI: {el.imei}</span>}
+                    {el.personalDiligenciamiento && <span className="font-sans">{el.personalDiligenciamiento}</span>}
+                  </div>
+                </div>
+                <div className="flex items-center gap-1 shrink-0">
+                  <button type="button" onClick={() => setViewingElemento(el)} className="p-1.5 text-slate-500 hover:text-blue-600 rounded-lg" title="Ver Ficha">
+                    <Eye className="w-4 h-4" />
+                  </button>
+                  {perms.canEdit && (
+                    <>
+                      <button type="button" onClick={() => handleOpenResultados(el)} className="p-1.5 text-emerald-600 rounded-lg" title="Resultado">
+                        <ClipboardCheck className="w-4 h-4" />
+                      </button>
+                      <button type="button" onClick={() => handleOpenEdit(el)} className="p-1.5 text-slate-500 hover:text-amber-600 rounded-lg" title="Editar">
+                        <Edit className="w-4 h-4" />
+                      </button>
+                    </>
+                  )}
+                  {perms.canDelete && (
+                    <button type="button" onClick={() => setConfirmDelete(el)} className="p-1.5 text-slate-500 hover:text-rose-600 rounded-lg" title="Eliminar">
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      ) : (
+      /* Table & Compact Table */
       <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs border-collapse">
+          <table className={`w-full text-left border-collapse ${viewPager.viewMode === 'compacta' ? 'text-[11px]' : 'text-xs'}`}>
             <thead>
               <tr className="bg-slate-50 dark:bg-slate-800/70 text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
                 {colCfg.orderedVisibleColumns.map((col) => (
-                  <th key={col.key} className="py-3 px-4 whitespace-nowrap">
+                  <th key={col.key} className={`${viewPager.viewMode === 'compacta' ? 'py-2 px-2.5' : 'py-3 px-4'} whitespace-nowrap`}>
                     {col.label}
                   </th>
                 ))}
-                <th className="py-3 px-4 text-right whitespace-nowrap">Acciones</th>
+                <th className={`${viewPager.viewMode === 'compacta' ? 'py-2 px-2.5' : 'py-3 px-4'} text-right whitespace-nowrap`}>Acciones</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-              {filteredElementos.length === 0 ? (
-                <tr>
-                  <td colSpan={1 + colCfg.visibleCount} className="py-12 px-4 text-center text-slate-400">
-                    <Cpu className="w-9 h-9 mx-auto mb-2 text-slate-300 dark:text-slate-700" />
-                    <p className="font-bold text-sm text-slate-600 dark:text-slate-300">
-                      No hay elementos peritados registrados bajo los filtros actuales
-                    </p>
-                    <p className="text-xs mt-1">
-                      Puede agregar elementos desde el botón "+ Nuevo Elemento" o directamente desde las Acciones de un Expediente.
-                    </p>
-                  </td>
-                </tr>
-              ) : (
-                filteredElementos.map((el) => {
+              {viewPager.paginatedItems.map((el) => {
+                  const cState = normalizeCustodiaEstado(el.custodiaEstado);
+                  const cMeta = getCustodiaMeta(cState);
+                  const cellPad = viewPager.viewMode === 'compacta' ? 'py-1.5 px-2.5' : 'py-3 px-4';
+
                   const renderCell = (colKey: string) => {
                     switch (colKey) {
                       case 'expediente':
                         return (
-                          <td key={colKey} className="py-3 px-4">
+                          <td key={colKey} className={cellPad}>
                             <div className="font-mono font-bold text-blue-700 dark:text-blue-400">
                               Expte. N° {el.expedienteNro || '-'}/{el.anio || '-'}
                             </div>
@@ -1169,7 +1386,7 @@ export const ElementosPeritadosModule: React.FC<ElementosPeritadosModuleProps> =
                                 Inf. Téc. N° {el.informeTecnicoNro}
                               </button>
                             )}
-                            {el.caratula && (
+                            {viewPager.viewMode !== 'compacta' && el.caratula && (
                               <div className="text-[10px] text-slate-500 max-w-[190px] truncate" title={el.caratula}>
                                 {el.caratula}
                               </div>
@@ -1178,7 +1395,7 @@ export const ElementosPeritadosModule: React.FC<ElementosPeritadosModuleProps> =
                         );
                       case 'elemento':
                         return (
-                          <td key={colKey} className="py-3 px-4">
+                          <td key={colKey} className={cellPad}>
                             <span className="inline-flex items-center gap-1.5 font-bold text-slate-900 dark:text-white">
                               <Smartphone className="w-3.5 h-3.5 text-blue-500 shrink-0" />
                               <span>{el.elemento}</span>
@@ -1190,14 +1407,14 @@ export const ElementosPeritadosModule: React.FC<ElementosPeritadosModuleProps> =
                         );
                       case 'marcaModelo':
                         return (
-                          <td key={colKey} className="py-3 px-4">
+                          <td key={colKey} className={cellPad}>
                             <div className="font-bold text-slate-800 dark:text-slate-200">{el.marca || '-'}</div>
                             <div className="text-[11px] text-slate-500">{el.modelo || 'Sin modelo'}</div>
                           </td>
                         );
                       case 'identificacion':
                         return (
-                          <td key={colKey} className="py-3 px-4 font-mono text-[11px]">
+                          <td key={colKey} className={`${cellPad} font-mono text-[11px]`}>
                             {el.serie && (
                               <div>
                                 <span className="text-slate-400">S/N:</span>{' '}
@@ -1210,7 +1427,7 @@ export const ElementosPeritadosModule: React.FC<ElementosPeritadosModuleProps> =
                                 <span className="font-semibold text-blue-700 dark:text-blue-400">{el.imei}</span>
                               </div>
                             )}
-                            {formatColorEstadoDisplay(el) && (
+                            {viewPager.viewMode !== 'compacta' && formatColorEstadoDisplay(el) && (
                               <div className="text-[10px] text-slate-500 font-sans">
                                 {formatColorEstadoDisplay(el)}
                               </div>
@@ -1222,11 +1439,11 @@ export const ElementosPeritadosModule: React.FC<ElementosPeritadosModuleProps> =
                         );
                       case 'tarea':
                         return (
-                          <td key={colKey} className="py-3 px-4 max-w-[220px]">
+                          <td key={colKey} className={`${cellPad} max-w-[220px]`}>
                             <div className="font-semibold text-slate-800 dark:text-slate-200 line-clamp-2" title={el.tareaRealizada}>
                               {el.tareaRealizada || 'Pendiente de resultado'}
                             </div>
-                            {el.observaciones && (
+                            {viewPager.viewMode !== 'compacta' && el.observaciones && (
                               <div className="text-[10px] text-slate-500 truncate mt-0.5" title={el.observaciones}>
                                 {el.observaciones}
                               </div>
@@ -1235,7 +1452,7 @@ export const ElementosPeritadosModule: React.FC<ElementosPeritadosModuleProps> =
                         );
                       case 'pericia':
                         return (
-                          <td key={colKey} className="py-3 px-4">
+                          <td key={colKey} className={cellPad}>
                             <div className="font-mono text-[11px] font-semibold text-slate-700 dark:text-slate-300">
                               {el.fechaPericia ? el.fechaPericia : 'Sin fecha'}
                             </div>
@@ -1249,9 +1466,45 @@ export const ElementosPeritadosModule: React.FC<ElementosPeritadosModuleProps> =
                             )}
                           </td>
                         );
+                      case 'custodia':
+                        return (
+                          <td key={colKey} className={cellPad}>
+                            <div className="flex flex-col items-start gap-1">
+                              <span className={`inline-flex items-center gap-1.5 text-[10px] font-bold px-2 py-0.5 rounded-full border whitespace-nowrap ${cMeta.badgeClass}`}>
+                                <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${cMeta.dotClass}`} />
+                                {cMeta.shortLabel}
+                              </span>
+                              {cState === 'EN_DEPOSITO' && (
+                                <span className="text-[10px] text-emerald-800 dark:text-emerald-300 max-w-[180px] truncate" title={el.custodiaDepositoUbicacion}>
+                                  {el.custodiaDepositoUbicacion || 'Depósito de Secuestro'}
+                                </span>
+                              )}
+                              {(cState === 'EN_ESPERA_RECEPCION' || cState === 'TRANSFERIDO_PENDIENTE') && el.custodiaPendienteParaNombre && (
+                                <span className="text-[10px] font-semibold text-slate-700 dark:text-slate-300 max-w-[180px] truncate" title={`Para: ${el.custodiaPendienteParaNombre}`}>
+                                  Para: {el.custodiaPendienteParaNombre}
+                                </span>
+                              )}
+                              {cState === 'EN_PODER_PERITO' && el.custodiaUsuarioNombre && (
+                                <span className="text-[10px] font-semibold text-blue-800 dark:text-blue-300 max-w-[180px] truncate" title={`Custodio: ${el.custodiaUsuarioNombre}`}>
+                                  {el.custodiaUsuarioNombre}
+                                </span>
+                              )}
+                              {onNavigate && viewPager.viewMode !== 'compacta' && (
+                                <button
+                                  type="button"
+                                  onClick={() => onNavigate('informes_tecnicos')}
+                                  className="text-[10px] font-semibold text-indigo-600 dark:text-indigo-400 hover:underline"
+                                  title="La gestión de custodia se realiza desde Informes Técnicos"
+                                >
+                                  Ver en Informes Técnicos
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        );
                       case 'estado':
                         return (
-                          <td key={colKey} className="py-3 px-4">
+                          <td key={colKey} className={cellPad}>
                             <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border whitespace-nowrap ${getEstadoBadge(el.estadoPericia)}`}>
                               {el.estadoPericia || 'Pendiente'}
                             </span>
@@ -1263,10 +1516,13 @@ export const ElementosPeritadosModule: React.FC<ElementosPeritadosModuleProps> =
                   };
 
                   return (
-                  <tr key={el.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors">
+                  <tr
+                    key={el.id}
+                    className={`${cMeta.borderLeftClass} hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors`}
+                  >
                     {colCfg.orderedVisibleColumns.map((col) => renderCell(col.key))}
 
-                    <td className="py-3 px-4 text-right whitespace-nowrap">
+                    <td className={`${cellPad} text-right whitespace-nowrap`}>
                       <div className="flex items-center justify-end gap-1">
                         <button
                           type="button"
@@ -1310,12 +1566,23 @@ export const ElementosPeritadosModule: React.FC<ElementosPeritadosModuleProps> =
                     </td>
                   </tr>
                   );
-                })
-              )}
+                })}
             </tbody>
           </table>
         </div>
       </div>
+      )}
+
+      <PaginationFooter
+        currentPage={viewPager.currentPage}
+        totalPages={viewPager.totalPages}
+        totalItems={viewPager.totalItems}
+        startIndex={viewPager.startIndex}
+        endIndex={viewPager.endIndex}
+        pageSize={viewPager.pageSize}
+        onPageChange={viewPager.setCurrentPage}
+        onPageSizeChange={viewPager.setPageSize}
+      />
 
       {/* Create / Edit Modal */}
       {isFormOpen && (

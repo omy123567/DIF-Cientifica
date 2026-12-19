@@ -66,6 +66,80 @@ export interface ExpedienteCustomFields {
 
 export type EstadoElementoPericia = 'Pendiente' | 'En Proceso' | 'Peritado' | 'Exitoso' | 'Fallido' | 'Entregado';
 
+export type EstadoCustodiaElemento =
+  | 'SIN_ASIGNAR'
+  | 'EN_ESPERA_RECEPCION'
+  | 'EN_PODER_PERITO'
+  | 'TRANSFERIDO_PENDIENTE'
+  | 'EN_DEPOSITO'
+  | 'RECHAZADO';
+
+export type TipoEventoCustodia =
+  | 'DESIGNACION'
+  | 'ACEPTACION'
+  | 'RECHAZO'
+  | 'TRANSFERENCIA'
+  | 'DEPOSITO'
+  | 'RETIRO_DEPOSITO';
+
+export type TipoNotificacion =
+  | 'DESIGNACION_INFORME'
+  | 'CUSTODIA_RECEPCION'
+  | 'CUSTODIA_TRANSFERENCIA'
+  | 'CUSTODIA_ACEPTADA'
+  | 'CUSTODIA_RECHAZADA'
+  | 'CUSTODIA_DEPOSITO'
+  | 'AVISO_GENERAL';
+
+export type PrioridadNotificacion = 'NORMAL' | 'IMPORTANTE' | 'URGENTE';
+
+export interface DirectoryUser {
+  id: number;
+  username: string;
+  nombreApellido: string;
+  rol: string;
+  delegacionId: number;
+}
+
+export interface CustodiaMovimiento {
+  id?: number;
+  elementoId: number;
+  expedienteId?: number | null;
+  informeTecnicoNro?: string;
+  tipoEvento: TipoEventoCustodia;
+  deUsuarioId?: number | null;
+  deUsuarioNombre?: string;
+  aUsuarioId?: number | null;
+  aUsuarioNombre?: string;
+  ubicacionDeposito?: string;
+  observaciones?: string;
+  realizadoPorUserId?: number | null;
+  realizadoPorNombre?: string;
+  delegacionId?: number;
+  createdAt: string;
+}
+
+export interface NotificacionSistema {
+  id?: number;
+  userId?: number | null;
+  usuarioNombre?: string;
+  tipo: TipoNotificacion;
+  prioridad: PrioridadNotificacion;
+  titulo: string;
+  mensaje: string;
+  moduloDestino?: string;
+  expedienteId?: number | null;
+  informeTecnicoNro?: string;
+  elementoIds?: number[];
+  elementoIdsJson?: string;
+  leida: boolean;
+  fechaLeida?: string | null;
+  creadoPorUserId?: number | null;
+  creadoPorNombre?: string;
+  delegacionId?: number;
+  createdAt: string;
+}
+
 export interface ElementoPeritado {
   id?: number;
   expedienteId: number;
@@ -95,6 +169,16 @@ export interface ElementoPeritado {
   createdAt?: string;
   updatedAt?: string;
   delegacionId?: number;
+  // Cadena de Custodia / Seguimiento de Elementos Secuestrados
+  custodiaEstado?: EstadoCustodiaElemento;
+  custodiaUsuarioId?: number | null;
+  custodiaUsuarioNombre?: string;
+  custodiaPendienteParaUserId?: number | null;
+  custodiaPendienteParaNombre?: string;
+  custodiaDesde?: string;
+  custodiaDepositoUbicacion?: string;
+  custodiaDepositoFecha?: string;
+  custodiaUltimoMotivo?: string;
 }
 
 export interface Expediente {

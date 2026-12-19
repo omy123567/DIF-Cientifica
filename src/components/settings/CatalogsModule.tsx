@@ -18,6 +18,11 @@ import { DynamicCatalog, InstitutionalConfig } from '../../types/sgp';
 import { sgpManager, db } from '../../db/dexieDb';
 import { MembreteEditorModule } from './MembreteEditorModule';
 import { usePermissions } from '../../context/PermissionsContext';
+import {
+  useViewModePagination,
+  ViewModeToolbar,
+  PaginationFooter
+} from '../common/ViewModePagination';
 
 interface CatalogsModuleProps {
   catalogs: DynamicCatalog[];
@@ -87,6 +92,11 @@ export const CatalogsModule: React.FC<CatalogsModuleProps> = ({
     const q = searchItem.toLowerCase().trim();
     return allCategoryItems.filter((c) => String(c.value ?? '').toLowerCase().includes(q));
   }, [allCategoryItems, searchItem]);
+
+  const viewPager = useViewModePagination('catalogos', items, {
+    defaultViewMode: 'lista',
+    defaultPageSize: 20
+  });
 
   const handleAddItem = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -499,35 +509,139 @@ export const CatalogsModule: React.FC<CatalogsModuleProps> = ({
               )}
             </div>
 
-            {/* Items List */}
-            <div className="border border-slate-200 dark:border-slate-800 rounded-xl divide-y divide-slate-100 dark:divide-slate-800/60 max-h-[500px] overflow-y-auto">
-              {items.map((item, idx) => (
-                <div
-                  key={item.id || idx}
-                  className="flex items-center justify-between p-3.5 hover:bg-slate-50 dark:hover:bg-slate-800/40 text-xs transition-colors"
-                >
-                  <div className="flex items-center gap-3">
-                    <span className="font-mono tabular-nums text-slate-400 w-8 text-right font-medium">{idx + 1}.</span>
-                    <span className="font-semibold text-slate-900 dark:text-white">{item.value}</span>
-                  </div>
-                  {perms.canDelete && (
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteItem(item.id)}
-                      className="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
-                      title="Eliminar de catálogo"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  )}
-                </div>
-              ))}
-              {items.length === 0 && (
+            <ViewModeToolbar
+              viewMode={viewPager.viewMode}
+              onChangeViewMode={viewPager.setViewMode}
+              pageSize={viewPager.pageSize}
+              onChangePageSize={viewPager.setPageSize}
+              totalItems={viewPager.totalItems}
+              startIndex={viewPager.startIndex}
+              endIndex={viewPager.endIndex}
+            />
+
+            {/* Items Content (Lista / Tabla / Cuadrícula / Compacta) */}
+            {items.length === 0 ? (
+              <div className="border border-slate-200 dark:border-slate-800 rounded-xl">
                 <p className="text-xs text-slate-400 italic text-center py-12">
                   No hay elementos registrados en el catálogo «{activeCategoryLabel}». Agregue el primero arriba.
                 </p>
-              )}
-            </div>
+              </div>
+            ) : viewPager.viewMode === 'lista' ? (
+              <div className="border border-slate-200 dark:border-slate-800 rounded-xl divide-y divide-slate-100 dark:divide-slate-800/60">
+                {viewPager.paginatedItems.map((item, idx) => (
+                  <div
+                    key={item.id || idx}
+                    className="flex items-center justify-between p-3.5 hover:bg-slate-50 dark:hover:bg-slate-800/40 text-xs transition-colors"
+                  >
+                    <div className="flex items-center gap-3">
+                      <span className="font-mono tabular-nums text-slate-400 w-8 text-right font-medium">{viewPager.startIndex + idx + 1}.</span>
+                      <span className="font-semibold text-slate-900 dark:text-white">{item.value}</span>
+                    </div>
+                    {perms.canDelete && (
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteItem(item.id)}
+                        className="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
+                        title="Eliminar de catálogo"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            ) : viewPager.viewMode === 'tabla' ? (
+              <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-x-auto">
+                <table className="w-full text-left text-xs border-collapse">
+                  <thead className="bg-slate-50 dark:bg-slate-800/70 text-[10px] font-bold uppercase text-slate-500 border-b border-slate-200 dark:border-slate-800">
+                    <tr>
+                      <th className="py-2.5 px-3 w-14 text-right">#</th>
+                      <th className="py-2.5 px-3">Valor</th>
+                      <th className="py-2.5 px-3">Categoría</th>
+                      <th className="py-2.5 px-3 text-right w-20">Acción</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {viewPager.paginatedItems.map((item, idx) => (
+                      <tr key={item.id || idx} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                        <td className="py-2 px-3 text-right font-mono text-slate-400">{viewPager.startIndex + idx + 1}</td>
+                        <td className="py-2 px-3 font-semibold text-slate-900 dark:text-white">{item.value}</td>
+                        <td className="py-2 px-3 text-slate-500">{activeCategoryLabel}</td>
+                        <td className="py-2 px-3 text-right">
+                          {perms.canDelete && (
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteItem(item.id)}
+                              className="p-1 text-slate-400 hover:text-rose-600 rounded"
+                              title="Eliminar"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : viewPager.viewMode === 'cuadricula' ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                {viewPager.paginatedItems.map((item, idx) => (
+                  <div
+                    key={item.id || idx}
+                    className="flex items-center justify-between gap-2 p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40 text-xs"
+                  >
+                    <div className="min-w-0 flex items-center gap-2">
+                      <span className="font-mono text-[10px] text-slate-400 shrink-0">#{viewPager.startIndex + idx + 1}</span>
+                      <span className="font-semibold text-slate-900 dark:text-white truncate">{item.value}</span>
+                    </div>
+                    {perms.canDelete && (
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteItem(item.id)}
+                        className="p-1 text-slate-400 hover:text-rose-600 rounded shrink-0"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="border border-slate-200 dark:border-slate-800 rounded-xl divide-y divide-slate-100 dark:divide-slate-800/60">
+                {viewPager.paginatedItems.map((item, idx) => (
+                  <div
+                    key={item.id || idx}
+                    className="flex items-center justify-between px-3 py-1.5 hover:bg-slate-50 dark:hover:bg-slate-800/40 text-[11px]"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="font-mono text-slate-400 w-7 text-right shrink-0">{viewPager.startIndex + idx + 1}.</span>
+                      <span className="font-medium text-slate-900 dark:text-white truncate">{item.value}</span>
+                    </div>
+                    {perms.canDelete && (
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteItem(item.id)}
+                        className="p-0.5 text-slate-400 hover:text-rose-600"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <PaginationFooter
+              currentPage={viewPager.currentPage}
+              totalPages={viewPager.totalPages}
+              totalItems={viewPager.totalItems}
+              startIndex={viewPager.startIndex}
+              endIndex={viewPager.endIndex}
+              pageSize={viewPager.pageSize}
+              onPageChange={viewPager.setCurrentPage}
+              onPageSizeChange={viewPager.setPageSize}
+            />
           </div>
         </div>
       )}

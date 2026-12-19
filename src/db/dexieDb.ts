@@ -21,7 +21,12 @@ import {
   AuditCategory,
   TwoFactorStatusResponse,
   DenunciaRegistro,
-  ElementoPeritado
+  ElementoPeritado,
+  DirectoryUser,
+  CustodiaMovimiento,
+  NotificacionSistema,
+  TipoNotificacion,
+  PrioridadNotificacion
 } from '../types/sgp';
 import { initialSgpBackup, initialInstitutionalConfig } from './sgpInitialData';
 
@@ -775,6 +780,7 @@ class SgpManager {
       'sin_oficio',
       'elementos',
       'informes_tecnicos',
+      'notificaciones',
       'calendario',
       'numerario',
       'ppi',
@@ -2993,6 +2999,156 @@ class SgpManager {
       this.isSyncingFromServer = prevSync;
     }
     this.notify();
+  }
+
+  // --- Directorio liviano de usuarios (para custodia y avisos) ---
+  public async getUsersDirectory(): Promise<DirectoryUser[]> {
+    if (!this.hasActiveClientSession()) return [];
+    try {
+      const res = await apiFetch('/api/users/directory');
+      if (!res.ok) return [];
+      const data = await res.json();
+      return Array.isArray(data) ? data : [];
+    } catch {
+      return [];
+    }
+  }
+
+  // --- Cadena de Custodia / Seguimiento de Elementos Secuestrados ---
+  public async getCustodiaMovimientos(params?: {
+    elementoId?: number;
+    expedienteId?: number;
+    informeTecnicoNro?: string;
+  }): Promise<CustodiaMovimiento[]> {
+    if (!this.hasActiveClientSession()) return [];
+    const qs = new URLSearchParams();
+    if (params?.elementoId) qs.set('elementoId', String(params.elementoId));
+    if (params?.expedienteId) qs.set('expedienteId', String(params.expedienteId));
+    if (params?.informeTecnicoNro) qs.set('informeTecnicoNro', params.informeTecnicoNro);
+    const url = `/api/custodia/movimientos${qs.toString() ? `?${qs.toString()}` : ''}`;
+    const res = await apiFetch(url);
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      throw new Error(body.error || 'No se pudo cargar el historial de custodia.');
+    }
+    const data = await res.json();
+    return Array.isArray(data) ? data : [];
+  }
+
+  public async executeCustodiaAccion(payload: {
+    accion: 'DESIGNACION' | 'ACEPTAR' | 'RECHAZAR' | 'TRANSFERIR' | 'DEPOSITO' | 'RETIRAR_DEPOSITO';
+    elementoIds?: number[];
+    elementoId?: number;
+    expedienteId?: number;
+    informeTecnicoNro?: string;
+    targetUserId?: number | null;
+    targetUserLabel?: string;
+    ubicacionDeposito?: string;
+    observaciones?: string;
+    notifyTarget?: boolean;
+  }): Promise<{ success: boolean; updatedCount: number }> {
+    if (!this.hasActiveClientSession()) {
+      throw new Error('La sesión expiró. Vuelva a iniciar sesión.');
+    }
+    const res = await apiFetch('/api/custodia/accion', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(body.error || `Error al procesar la acción de custodia (HTTP ${res.status}).`);
+    }
+    await this.syncWithServer();
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('sispol:notificaciones-updated'));
+    }
+    return { success: true, updatedCount: Number(body.updatedCount || 0) };
+  }
+
+  // --- Módulo de Notificaciones y Avisos ---
+  public async getNotificaciones(scopeAll = false): Promise<{ items: NotificacionSistema[]; unreadCount: number }> {
+    if (!this.hasActiveClientSession()) return { items: [], unreadCount: 0 };
+    const url = scopeAll ? '/api/notificaciones?scope=all' : '/api/notificaciones';
+    try {
+      const res = await apiFetch(url);
+      if (!res.ok) return { items: [], unreadCount: 0 };
+      const data = await res.json();
+      return {
+        items: Array.isArray(data?.items) ? data.items : [],
+        unreadCount: Number(data?.unreadCount || 0)
+      };
+    } catch {
+      return { items: [], unreadCount: 0 };
+    }
+  }
+
+  public async createNotificacion(payload: {
+    userId?: number | null;
+    usuarioNombre?: string;
+    tipo?: TipoNotificacion;
+    prioridad?: PrioridadNotificacion;
+    titulo: string;
+    mensaje: string;
+    moduloDestino?: string;
+    expedienteId?: number | null;
+    informeTecnicoNro?: string;
+    elementoIds?: number[];
+    delegacionId?: number;
+  }): Promise<number> {
+    if (!this.hasActiveClientSession()) {
+      throw new Error('La sesión expiró. Vuelva a iniciar sesión.');
+    }
+    const res = await apiFetch('/api/notificaciones', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(body.error || 'No se pudo enviar el aviso.');
+    }
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('sispol:notificaciones-updated'));
+    }
+    return Number(body.id || 0);
+  }
+
+  public async markNotificacionRead(id: number, leida = true): Promise<void> {
+    const res = await apiFetch(`/api/notificaciones/${id}/leer`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ leida })
+    });
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      throw new Error(body.error || 'No se pudo actualizar el estado de lectura.');
+    }
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('sispol:notificaciones-updated'));
+    }
+  }
+
+  public async markAllNotificacionesRead(): Promise<void> {
+    const res = await apiFetch('/api/notificaciones/leer-todas', { method: 'POST' });
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      throw new Error(body.error || 'No se pudieron marcar las notificaciones como leídas.');
+    }
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('sispol:notificaciones-updated'));
+    }
+  }
+
+  public async deleteNotificacion(id: number): Promise<void> {
+    const res = await apiFetch(`/api/notificaciones/${id}`, { method: 'DELETE' });
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      throw new Error(body.error || 'No se pudo eliminar la notificación.');
+    }
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('sispol:notificaciones-updated'));
+    }
   }
 }
 

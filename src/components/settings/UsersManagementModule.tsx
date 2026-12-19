@@ -34,6 +34,11 @@ import { sgpManager, sanitizeClientUser } from '../../db/dexieDb';
 import { usePermissions } from '../../context/PermissionsContext';
 import { ConfirmDialog } from '../common/ConfirmDialog';
 import { TableColumnDef, TableColumnsSelector, useTableColumns } from '../common/TableColumnsSelector';
+import {
+  useViewModePagination,
+  ViewModeToolbar,
+  PaginationFooter
+} from '../common/ViewModePagination';
 
 const USUARIOS_COLUMNS: TableColumnDef[] = [
   { key: 'funcionario', label: 'Funcionario / Nombre', defaultVisible: true },
@@ -48,9 +53,11 @@ const AVAILABLE_MODULES = [
   { id: 'dashboard', label: 'Dashboard Ejecutivo', category: 'General', superuserOnly: false },
   { id: 'tareas', label: 'Tareas Realizadas y Auditoría', category: 'Operativo', superuserOnly: false },
   { id: 'expedientes', label: 'Expedientes & Evidencias', category: 'Judicial', superuserOnly: false },
+  { id: 'seguimiento_expedientes', label: 'Seguimiento de Expedientes', category: 'Judicial', superuserOnly: false },
   { id: 'sin_oficio', label: 'Causas sin Oficio', category: 'Judicial', superuserOnly: false },
   { id: 'elementos', label: 'Elementos Peritados', category: 'Pericial', superuserOnly: false },
   { id: 'informes_tecnicos', label: 'Informes Técnicos', category: 'Pericial', superuserOnly: false },
+  { id: 'notificaciones', label: 'Notificaciones y Avisos', category: 'General', superuserOnly: false },
   { id: 'calendario', label: 'Calendario (Pericias y Retiros)', category: 'Pericial', superuserOnly: false },
   { id: 'numerario', label: 'Numerario & Control de Folios', category: 'Oficial', superuserOnly: false },
   { id: 'ppi', label: 'Causas PPI (Policial)', category: 'Judicial', superuserOnly: false },
@@ -370,6 +377,16 @@ export const UsersManagementModule: React.FC<UsersManagementModuleProps> = ({
     });
   }, [roles, searchRole, filterRoleType, filterRoleCanDelete]);
 
+  const usersPager = useViewModePagination('usuarios', filteredUsers, {
+    defaultViewMode: 'tabla',
+    defaultPageSize: 20
+  });
+
+  const rolesPager = useViewModePagination('roles', filteredRoles, {
+    defaultViewMode: 'cuadricula',
+    defaultPageSize: 20
+  });
+
   const loadData = async () => {
     const [uList, rList] = await Promise.all([
       sgpManager.getUsers(),
@@ -438,7 +455,7 @@ export const UsersManagementModule: React.FC<UsersManagementModuleProps> = ({
       setCanChangeUserPasswords(false);
       setCanManageUser2FA(false);
       setCanConfigurePlazos(false);
-      setAllowedModules(['dashboard', 'expedientes', 'sin_oficio', 'elementos', 'informes_tecnicos', 'calendario', 'numerario', 'ppi', 'personal']);
+      setAllowedModules(['dashboard', 'expedientes', 'seguimiento_expedientes', 'sin_oficio', 'elementos', 'informes_tecnicos', 'notificaciones', 'calendario', 'numerario', 'ppi', 'personal']);
       setCanAdminModules(false);
     } else if (newRoleName === 'Cargador de Datos') {
       setReadOnly(false);
@@ -450,7 +467,7 @@ export const UsersManagementModule: React.FC<UsersManagementModuleProps> = ({
       setCanChangeUserPasswords(false);
       setCanManageUser2FA(false);
       setCanConfigurePlazos(false);
-      setAllowedModules(['dashboard', 'expedientes', 'sin_oficio', 'elementos', 'informes_tecnicos', 'calendario', 'numerario', 'ppi', 'personal']);
+      setAllowedModules(['dashboard', 'expedientes', 'seguimiento_expedientes', 'sin_oficio', 'elementos', 'informes_tecnicos', 'notificaciones', 'calendario', 'numerario', 'ppi', 'personal']);
       setCanAdminModules(false);
     } else if (newRoleName === 'Auditor') {
       setReadOnly(true);
@@ -462,7 +479,7 @@ export const UsersManagementModule: React.FC<UsersManagementModuleProps> = ({
       setCanChangeUserPasswords(false);
       setCanManageUser2FA(false);
       setCanConfigurePlazos(false);
-      setAllowedModules(['dashboard', 'tareas', 'expedientes', 'sin_oficio', 'elementos', 'informes_tecnicos', 'calendario', 'numerario', 'ppi', 'personal']);
+      setAllowedModules(['dashboard', 'tareas', 'expedientes', 'seguimiento_expedientes', 'sin_oficio', 'elementos', 'informes_tecnicos', 'notificaciones', 'calendario', 'numerario', 'ppi', 'personal']);
       setCanAdminModules(false);
     } else if (newRoleName === 'Jefe de Turno') {
       setReadOnly(false);
@@ -474,7 +491,7 @@ export const UsersManagementModule: React.FC<UsersManagementModuleProps> = ({
       setCanChangeUserPasswords(false);
       setCanManageUser2FA(false);
       setCanConfigurePlazos(false);
-      setAllowedModules(['dashboard', 'expedientes', 'sin_oficio', 'elementos', 'informes_tecnicos', 'calendario', 'numerario', 'ppi', 'personal']);
+      setAllowedModules(['dashboard', 'expedientes', 'seguimiento_expedientes', 'sin_oficio', 'elementos', 'informes_tecnicos', 'notificaciones', 'calendario', 'numerario', 'ppi', 'personal']);
       setCanAdminModules(false);
     } else {
       setReadOnly(false);
@@ -486,7 +503,7 @@ export const UsersManagementModule: React.FC<UsersManagementModuleProps> = ({
       setCanChangeUserPasswords(false);
       setCanManageUser2FA(false);
       setCanConfigurePlazos(false);
-      setAllowedModules(['dashboard', 'expedientes', 'sin_oficio', 'elementos', 'informes_tecnicos', 'calendario', 'numerario', 'ppi', 'personal']);
+      setAllowedModules(['dashboard', 'expedientes', 'seguimiento_expedientes', 'sin_oficio', 'elementos', 'informes_tecnicos', 'notificaciones', 'calendario', 'numerario', 'ppi', 'personal']);
       setCanAdminModules(false);
     }
   };
@@ -1013,7 +1030,18 @@ export const UsersManagementModule: React.FC<UsersManagementModuleProps> = ({
             )}
           </div>
 
+          <ViewModeToolbar
+            viewMode={usersPager.viewMode}
+            onChangeViewMode={usersPager.setViewMode}
+            pageSize={usersPager.pageSize}
+            onChangePageSize={usersPager.setPageSize}
+            totalItems={usersPager.totalItems}
+            startIndex={usersPager.startIndex}
+            endIndex={usersPager.endIndex}
+          />
+
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-xs">
+            {usersPager.viewMode === 'tabla' ? (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs text-slate-700 dark:text-slate-300">
                 <thead className="bg-slate-50 dark:bg-slate-800/80 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
@@ -1030,7 +1058,7 @@ export const UsersManagementModule: React.FC<UsersManagementModuleProps> = ({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {filteredUsers.map((u) => {
+                  {usersPager.paginatedItems.map((u) => {
                     const isSuper = u.rol === 'superusuario';
                     const isRo = !isSuper && Boolean(u.readOnly);
                     const uCanCreate = isSuper || (!isRo && u.canCreate !== false);
@@ -1253,6 +1281,95 @@ export const UsersManagementModule: React.FC<UsersManagementModuleProps> = ({
                 </tbody>
               </table>
             </div>
+            ) : usersPager.viewMode === 'lista' ? (
+              <div className="divide-y divide-slate-100 dark:divide-slate-800">
+                {usersPager.paginatedItems.map((u) => {
+                  const isSuper = u.rol === 'superusuario';
+                  const actorCanTarget = isSuper ? perms.isSuperuser : true;
+                  return (
+                    <div key={u.id} className="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 hover:bg-slate-50 dark:hover:bg-slate-800/40 text-xs">
+                      <div className="space-y-0.5 min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-bold text-slate-900 dark:text-white">{u.nombreApellido}</span>
+                          <span className="font-mono text-[11px] text-slate-500">@{u.username}</span>
+                          <span className="px-2 py-0.5 rounded-full bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 text-[10px] font-bold">{u.rol}</span>
+                        </div>
+                        {u.email && <div className="text-[11px] text-slate-500">{u.email}</div>}
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        {perms.canEdit && actorCanTarget && (
+                          <button
+                            onClick={() => openEditUserModal(u)}
+                            className="p-1.5 text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950/60 rounded-lg"
+                            title="Editar usuario"
+                          >
+                            <Edit2 className="w-4 h-4" />
+                          </button>
+                        )}
+                        {perms.canDelete && actorCanTarget && u.id && (
+                          <button
+                            onClick={() => u.id && handleDeleteUser(u.id, u.rol, u.username)}
+                            className="p-1.5 text-red-500 hover:bg-red-50 dark:hover:bg-red-950/60 rounded-lg"
+                            title="Eliminar usuario"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : usersPager.viewMode === 'cuadricula' ? (
+              <div className="p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                {usersPager.paginatedItems.map((u) => {
+                  const isSuper = u.rol === 'superusuario';
+                  const actorCanTarget = isSuper ? perms.isSuperuser : true;
+                  return (
+                    <div key={u.id} className="p-4 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/40 flex flex-col justify-between gap-3 text-xs">
+                      <div className="space-y-1">
+                        <div className="font-bold text-sm text-slate-900 dark:text-white truncate">{u.nombreApellido}</div>
+                        <div className="font-mono text-[11px] text-slate-500">@{u.username}</div>
+                        <span className="inline-block px-2 py-0.5 rounded-full bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 text-[10px] font-bold">{u.rol}</span>
+                      </div>
+                      <div className="flex items-center justify-end gap-1 pt-2 border-t border-slate-200 dark:border-slate-700">
+                        {perms.canEdit && actorCanTarget && (
+                          <button onClick={() => openEditUserModal(u)} className="p-1.5 text-blue-600 rounded-lg hover:bg-blue-50">
+                            <Edit2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                        {perms.canDelete && actorCanTarget && u.id && (
+                          <button onClick={() => u.id && handleDeleteUser(u.id, u.rol, u.username)} className="p-1.5 text-red-500 rounded-lg hover:bg-red-50">
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="divide-y divide-slate-100 dark:divide-slate-800">
+                {usersPager.paginatedItems.map((u) => {
+                  const isSuper = u.rol === 'superusuario';
+                  const actorCanTarget = isSuper ? perms.isSuperuser : true;
+                  return (
+                    <div key={u.id} className="flex items-center justify-between gap-2 px-3 py-2 text-xs hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                      <div className="flex items-center gap-2 min-w-0 flex-1">
+                        <span className="font-bold text-slate-900 dark:text-white truncate">{u.nombreApellido}</span>
+                        <span className="font-mono text-[11px] text-slate-500 shrink-0">@{u.username}</span>
+                        <span className="text-[10px] font-semibold text-blue-600 shrink-0">{u.rol}</span>
+                      </div>
+                      {perms.canEdit && actorCanTarget && (
+                        <button onClick={() => openEditUserModal(u)} className="p-1 text-blue-600 rounded">
+                          <Edit2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
 
             {filteredUsers.length === 0 && (
               <div className="py-12 text-center text-slate-400">
@@ -1262,6 +1379,17 @@ export const UsersManagementModule: React.FC<UsersManagementModuleProps> = ({
               </div>
             )}
           </div>
+
+          <PaginationFooter
+            currentPage={usersPager.currentPage}
+            totalPages={usersPager.totalPages}
+            totalItems={usersPager.totalItems}
+            startIndex={usersPager.startIndex}
+            endIndex={usersPager.endIndex}
+            pageSize={usersPager.pageSize}
+            onPageChange={usersPager.setCurrentPage}
+            onPageSizeChange={usersPager.setPageSize}
+          />
         </div>
       )}
 
@@ -1350,8 +1478,19 @@ export const UsersManagementModule: React.FC<UsersManagementModuleProps> = ({
             )}
           </div>
 
+          <ViewModeToolbar
+            viewMode={rolesPager.viewMode}
+            onChangeViewMode={rolesPager.setViewMode}
+            pageSize={rolesPager.pageSize}
+            onChangePageSize={rolesPager.setPageSize}
+            totalItems={rolesPager.totalItems}
+            startIndex={rolesPager.startIndex}
+            endIndex={rolesPager.endIndex}
+          />
+
+          {rolesPager.viewMode === 'cuadricula' ? (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {filteredRoles.map((r) => {
+            {rolesPager.paginatedItems.map((r) => {
               const isSys = r.isSystem;
               return (
                 <div
@@ -1483,6 +1622,82 @@ export const UsersManagementModule: React.FC<UsersManagementModuleProps> = ({
               );
             })}
           </div>
+          ) : rolesPager.viewMode === 'tabla' ? (
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-x-auto shadow-xs">
+              <table className="w-full text-left text-xs border-collapse">
+                <thead className="bg-slate-50 dark:bg-slate-800/70 text-[10px] font-bold uppercase text-slate-500 border-b border-slate-200 dark:border-slate-800">
+                  <tr>
+                    <th className="py-2.5 px-3">Rol</th>
+                    <th className="py-2.5 px-3">Tipo</th>
+                    <th className="py-2.5 px-3">Descripción</th>
+                    <th className="py-2.5 px-3">Módulos</th>
+                    <th className="py-2.5 px-3 text-right">Acciones</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {rolesPager.paginatedItems.map((r) => (
+                    <tr key={r.id || r.nombre} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                      <td className="py-2.5 px-3 font-bold text-slate-900 dark:text-white">{r.nombre}</td>
+                      <td className="py-2.5 px-3">{r.isSystem ? 'Sistema' : 'Personalizado'}</td>
+                      <td className="py-2.5 px-3 text-slate-600 dark:text-slate-300 max-w-xs truncate">{r.descripcion}</td>
+                      <td className="py-2.5 px-3 font-mono">{r.allowedModules?.length || 0}</td>
+                      <td className="py-2.5 px-3 text-right">
+                        <div className="inline-flex items-center gap-1">
+                          <button onClick={() => openEditRoleModal(r)} className="p-1 text-blue-600 rounded hover:bg-blue-50">
+                            <Edit2 className="w-3.5 h-3.5" />
+                          </button>
+                          {!r.isSystem && (
+                            <button onClick={() => handleDeleteRole(r)} className="p-1 text-red-500 rounded hover:bg-red-50">
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : rolesPager.viewMode === 'lista' ? (
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl divide-y divide-slate-100 dark:divide-slate-800 shadow-xs">
+              {rolesPager.paginatedItems.map((r) => (
+                <div key={r.id || r.nombre} className="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    <div className="flex items-center gap-2">
+                      <span className="font-bold text-slate-900 dark:text-white">{r.nombre}</span>
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 dark:bg-slate-800">{r.isSystem ? 'Sistema' : 'Personalizado'}</span>
+                      <span className="text-[10px] font-mono text-slate-500">{r.allowedModules?.length || 0} módulos</span>
+                    </div>
+                    <p className="text-[11px] text-slate-500 truncate">{r.descripcion}</p>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button onClick={() => openEditRoleModal(r)} className="p-1.5 text-blue-600 rounded-lg hover:bg-blue-50">
+                      <Edit2 className="w-4 h-4" />
+                    </button>
+                    {!r.isSystem && (
+                      <button onClick={() => handleDeleteRole(r)} className="p-1.5 text-red-500 rounded-lg hover:bg-red-50">
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl divide-y divide-slate-100 dark:divide-slate-800 shadow-xs">
+              {rolesPager.paginatedItems.map((r) => (
+                <div key={r.id || r.nombre} className="flex items-center justify-between gap-2 px-3 py-2 text-xs">
+                  <div className="flex items-center gap-2 min-w-0 flex-1">
+                    <span className="font-bold text-slate-900 dark:text-white truncate">{r.nombre}</span>
+                    <span className="text-[10px] font-mono text-slate-500 shrink-0">{r.allowedModules?.length || 0} mód.</span>
+                  </div>
+                  <button onClick={() => openEditRoleModal(r)} className="p-1 text-blue-600 rounded">
+                    <Edit2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
 
           {filteredRoles.length === 0 && (
             <div className="py-12 text-center text-slate-400 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl">
@@ -1491,6 +1706,17 @@ export const UsersManagementModule: React.FC<UsersManagementModuleProps> = ({
               <p className="text-xs text-slate-500 mt-1">Prueba ajustar o limpiar los criterios de búsqueda</p>
             </div>
           )}
+
+          <PaginationFooter
+            currentPage={rolesPager.currentPage}
+            totalPages={rolesPager.totalPages}
+            totalItems={rolesPager.totalItems}
+            startIndex={rolesPager.startIndex}
+            endIndex={rolesPager.endIndex}
+            pageSize={rolesPager.pageSize}
+            onPageChange={rolesPager.setCurrentPage}
+            onPageSizeChange={rolesPager.setPageSize}
+          />
         </div>
       )}
 

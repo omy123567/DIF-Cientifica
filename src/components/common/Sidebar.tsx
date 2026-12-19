@@ -23,7 +23,9 @@ import {
   GripVertical,
   History,
   AlertTriangle,
-  FileCheck2
+  FileCheck2,
+  Bell,
+  Route
 } from 'lucide-react';
 import { InstitutionalConfig, SisPolUser, SisPolDelegacion, NavModuleItem } from '../../types/sgp';
 import { DEFAULT_NAV_MODULES, ensureBuiltInModules } from '../settings/ModuleOrderManagerModal';
@@ -42,9 +44,11 @@ interface SidebarProps {
   onOpenModuleAdmin?: () => void;
   counts: {
     expedientes?: number;
+    seguimiento_expedientes?: number;
     sin_oficio?: number;
     elementos?: number;
     informes_tecnicos?: number;
+    notificaciones?: number;
     tareas?: number;
     ppi?: number;
     personal?: number;
@@ -56,9 +60,11 @@ const ICON_MAP: Record<string, React.FC<{ className?: string }>> = {
   dashboard: BarChart3,
   tareas: ClipboardCheck,
   expedientes: FileText,
+  seguimiento_expedientes: Route,
   sin_oficio: AlertTriangle,
   elementos: Cpu,
   informes_tecnicos: FileCheck2,
+  notificaciones: Bell,
   calendario: Calendar,
   numerario: Hash,
   ppi: ShieldAlert,
@@ -137,6 +143,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
       case 'expedientes':
         val = counts.expedientes;
         break;
+      case 'seguimiento_expedientes':
+        val = counts.seguimiento_expedientes;
+        break;
       case 'sin_oficio':
         val = counts.sin_oficio;
         break;
@@ -145,6 +154,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
         break;
       case 'informes_tecnicos':
         val = counts.informes_tecnicos;
+        break;
+      case 'notificaciones':
+        val = counts.notificaciones;
         break;
       case 'ppi':
         val = counts.ppi;

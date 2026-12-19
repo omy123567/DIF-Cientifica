@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
-import { X, ZoomIn, ZoomOut, RotateCw, Download, Maximize2, FileText, ExternalLink } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { X, ZoomIn, ZoomOut, RotateCw, Download, Maximize2, FileText, ExternalLink, AlertCircle } from 'lucide-react';
+import { renderPdfBytesToPages, dataUriToBytes, RenderedPdfPage } from '../../utils/pdfCanvasRenderer';
 
 interface AttachmentZoomModalProps {
   isOpen: boolean;
@@ -76,14 +77,60 @@ export const AttachmentZoomModal: React.FC<AttachmentZoomModalProps> = ({
 }) => {
   const [zoom, setZoom] = useState<number>(1);
   const [rotation, setRotation] = useState<number>(0);
+  const [pdfPages, setPdfPages] = useState<RenderedPdfPage[]>([]);
+  const [pdfLoading, setPdfLoading] = useState(false);
+  const [pdfError, setPdfError] = useState<string | null>(null);
 
   const effectiveSrc = imageUrl || imageSrc;
-  if (!isOpen || !effectiveSrc) return null;
-
   const isImg = isImageDataUri(effectiveSrc, mimeType, fileName);
   const isPdf = isPdfAttachment(effectiveSrc, mimeType, fileName);
   const isHtml = isHtmlAttachment(effectiveSrc, mimeType, fileName);
   const fileExt = extractAttachmentExtension(effectiveSrc, mimeType, fileName);
+
+  useEffect(() => {
+    if (!isOpen || !effectiveSrc || !isPdf) {
+      setPdfPages([]);
+      setPdfLoading(false);
+      setPdfError(null);
+      return;
+    }
+    let cancelled = false;
+    setPdfLoading(true);
+    setPdfError(null);
+
+    const load = async () => {
+      try {
+        let bytes: Uint8Array | null = null;
+        if (effectiveSrc.startsWith('data:')) {
+          bytes = dataUriToBytes(effectiveSrc);
+        } else {
+          const resp = await fetch(effectiveSrc);
+          if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+          bytes = new Uint8Array(await resp.arrayBuffer());
+        }
+        if (!bytes) throw new Error('Archivo PDF inválido o dañado.');
+        const pages = await renderPdfBytesToPages(bytes, {
+          scale: 1.6,
+          shouldCancel: () => cancelled
+        });
+        if (!cancelled) {
+          setPdfPages(pages);
+          setPdfLoading(false);
+        }
+      } catch (err: any) {
+        if (!cancelled) {
+          setPdfError(err?.message || 'No se pudo previsualizar el PDF adjunto.');
+          setPdfLoading(false);
+        }
+      }
+    };
+    load();
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, effectiveSrc, isPdf]);
+
+  if (!isOpen || !effectiveSrc) return null;
 
   const handleZoomIn = () => setZoom((prev) => Math.min(prev + 0.25, 3));
   const handleZoomOut = () => setZoom((prev) => Math.max(prev - 0.25, 0.5));
@@ -123,7 +170,7 @@ export const AttachmentZoomModal: React.FC<AttachmentZoomModalProps> = ({
 
         {/* Controls */}
         <div className="flex items-center gap-1.5 bg-slate-800 p-1 rounded-xl shrink-0">
-          {isImg && (
+          {(isImg || isPdf) && (
             <>
               <button
                 type="button"
@@ -200,13 +247,53 @@ export const AttachmentZoomModal: React.FC<AttachmentZoomModalProps> = ({
               className="max-h-[82vh] max-w-[90vw] object-contain rounded-xl shadow-2xl border border-slate-800"
             />
           </div>
-        ) : isPdf || isHtml ? (
+        ) : isPdf ? (
+          <div className="w-full max-w-5xl max-h-[82vh] overflow-auto rounded-2xl bg-slate-900/90 border border-slate-700 p-4">
+            {pdfLoading ? (
+              <div className="py-16 flex flex-col items-center justify-center gap-3 text-slate-300 text-xs">
+                <div className="w-8 h-8 border-3 border-blue-500 border-t-transparent rounded-full animate-spin" />
+                <span>Renderizando vista preliminar del PDF adjunto...</span>
+              </div>
+            ) : pdfError ? (
+              <div className="py-12 flex flex-col items-center justify-center gap-3 text-center">
+                <AlertCircle className="w-10 h-10 text-amber-400" />
+                <p className="text-xs text-slate-300 max-w-md">{pdfError}</p>
+                <button
+                  type="button"
+                  onClick={handleDownload}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold"
+                >
+                  <Download className="w-4 h-4" />
+                  <span>Descargar PDF</span>
+                </button>
+              </div>
+            ) : (
+              <div className="flex flex-col items-center gap-5">
+                {pdfPages.map((page) => (
+                  <div key={page.pageNum} className="flex flex-col items-center gap-1 max-w-full">
+                    <div className="bg-white rounded-md shadow-2xl overflow-hidden max-w-full">
+                      <img
+                        src={page.dataUrl}
+                        alt={`Página ${page.pageNum}`}
+                        width={Math.round(page.baseWidth * 1.2 * zoom)}
+                        className="max-w-full h-auto block"
+                      />
+                    </div>
+                    <span className="text-[11px] font-mono text-slate-400">
+                      Página {page.pageNum} de {pdfPages.length}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        ) : isHtml ? (
           <div className="w-full max-w-5xl h-[80vh] bg-white rounded-2xl overflow-hidden shadow-2xl border border-slate-700">
             <iframe
               src={effectiveSrc}
               title={fileName || title}
               className="w-full h-full border-0"
-              sandbox={isHtml ? 'allow-same-origin' : undefined}
+              sandbox="allow-same-origin"
             />
           </div>
         ) : (

@@ -247,7 +247,54 @@ function initializeSchema() {
       observaciones TEXT,
       createdAt TEXT,
       updatedAt TEXT,
-      delegacionId INTEGER NOT NULL DEFAULT 1
+      delegacionId INTEGER NOT NULL DEFAULT 1,
+      custodiaEstado TEXT DEFAULT 'SIN_ASIGNAR',
+      custodiaUsuarioId INTEGER,
+      custodiaUsuarioNombre TEXT,
+      custodiaPendienteParaUserId INTEGER,
+      custodiaPendienteParaNombre TEXT,
+      custodiaDesde TEXT,
+      custodiaDepositoUbicacion TEXT,
+      custodiaDepositoFecha TEXT,
+      custodiaUltimoMotivo TEXT
+    );
+
+    CREATE TABLE IF NOT EXISTS custodia_movimientos (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      elementoId INTEGER NOT NULL,
+      expedienteId INTEGER,
+      informeTecnicoNro TEXT,
+      tipoEvento TEXT NOT NULL,
+      deUsuarioId INTEGER,
+      deUsuarioNombre TEXT,
+      aUsuarioId INTEGER,
+      aUsuarioNombre TEXT,
+      ubicacionDeposito TEXT,
+      observaciones TEXT,
+      realizadoPorUserId INTEGER,
+      realizadoPorNombre TEXT,
+      delegacionId INTEGER NOT NULL DEFAULT 1,
+      createdAt TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS notificaciones (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      userId INTEGER,
+      usuarioNombre TEXT,
+      tipo TEXT NOT NULL,
+      prioridad TEXT NOT NULL DEFAULT 'NORMAL',
+      titulo TEXT NOT NULL,
+      mensaje TEXT NOT NULL,
+      moduloDestino TEXT,
+      expedienteId INTEGER,
+      informeTecnicoNro TEXT,
+      elementoIdsJson TEXT,
+      leida INTEGER NOT NULL DEFAULT 0,
+      fechaLeida TEXT,
+      creadoPorUserId INTEGER,
+      creadoPorNombre TEXT,
+      delegacionId INTEGER NOT NULL DEFAULT 1,
+      createdAt TEXT NOT NULL
     );
 
     CREATE TABLE IF NOT EXISTS dynamic_catalogs (
@@ -366,6 +413,10 @@ function initializeSchema() {
     CREATE INDEX IF NOT EXISTS idx_elementos_expediente ON elementos_peritados(expedienteId);
     CREATE INDEX IF NOT EXISTS idx_elementos_serie ON elementos_peritados(serie);
     CREATE INDEX IF NOT EXISTS idx_elementos_imei ON elementos_peritados(imei);
+    CREATE INDEX IF NOT EXISTS idx_custodia_elemento ON custodia_movimientos(elementoId);
+    CREATE INDEX IF NOT EXISTS idx_custodia_expediente ON custodia_movimientos(expedienteId);
+    CREATE INDEX IF NOT EXISTS idx_notif_user ON notificaciones(userId);
+    CREATE INDEX IF NOT EXISTS idx_notif_leida ON notificaciones(leida);
     CREATE INDEX IF NOT EXISTS idx_audit_timestamp ON audit_logs(timestamp);
     CREATE INDEX IF NOT EXISTS idx_audit_fechaDia ON audit_logs(fechaDia);
     CREATE INDEX IF NOT EXISTS idx_audit_categoria ON audit_logs(categoria);
@@ -420,12 +471,26 @@ function initializeSchema() {
     'ALTER TABLE elementos_peritados ADD COLUMN estadoFisico TEXT',
     'ALTER TABLE elementos_peritados ADD COLUMN resultadoDetalle TEXT',
     'ALTER TABLE elementos_peritados ADD COLUMN operador TEXT',
+    "ALTER TABLE elementos_peritados ADD COLUMN custodiaEstado TEXT DEFAULT 'SIN_ASIGNAR'",
+    'ALTER TABLE elementos_peritados ADD COLUMN custodiaUsuarioId INTEGER',
+    'ALTER TABLE elementos_peritados ADD COLUMN custodiaUsuarioNombre TEXT',
+    'ALTER TABLE elementos_peritados ADD COLUMN custodiaPendienteParaUserId INTEGER',
+    'ALTER TABLE elementos_peritados ADD COLUMN custodiaPendienteParaNombre TEXT',
+    'ALTER TABLE elementos_peritados ADD COLUMN custodiaDesde TEXT',
+    'ALTER TABLE elementos_peritados ADD COLUMN custodiaDepositoUbicacion TEXT',
+    'ALTER TABLE elementos_peritados ADD COLUMN custodiaDepositoFecha TEXT',
+    'ALTER TABLE elementos_peritados ADD COLUMN custodiaUltimoMotivo TEXT',
     'ALTER TABLE users ADD COLUMN canConfigurePlazos INTEGER NOT NULL DEFAULT 0',
     'ALTER TABLE custom_roles ADD COLUMN canConfigurePlazos INTEGER NOT NULL DEFAULT 0'
   ];
   for (const sql of granularCols) {
     try { db.exec(sql); } catch {}
   }
+
+  // Create indexes on columns that may have been added via ALTER TABLE above
+  try {
+    db.exec('CREATE INDEX IF NOT EXISTS idx_elementos_custodia ON elementos_peritados(custodiaEstado);');
+  } catch {}
 
   // Ensure administrators and superusers have proper flags
   try {
@@ -454,7 +519,7 @@ function initializeSchema() {
       readOnly: 1,
       canExport: 1,
       canResetCounters: 0,
-      allowedModules: JSON.stringify(['dashboard', 'expedientes', 'sin_oficio', 'elementos', 'calendario', 'numerario', 'ppi', 'personal']),
+      allowedModules: JSON.stringify(['dashboard', 'expedientes', 'seguimiento_expedientes', 'sin_oficio', 'elementos', 'informes_tecnicos', 'notificaciones', 'calendario', 'numerario', 'ppi', 'personal']),
       allDelegacionesAccess: 0,
       canAdminModules: 0,
       isSystem: 1
@@ -468,7 +533,7 @@ function initializeSchema() {
       readOnly: 0,
       canExport: 1,
       canResetCounters: 0,
-      allowedModules: JSON.stringify(['dashboard', 'expedientes', 'sin_oficio', 'elementos', 'informes_tecnicos', 'calendario', 'numerario', 'ppi', 'personal']),
+      allowedModules: JSON.stringify(['dashboard', 'expedientes', 'seguimiento_expedientes', 'sin_oficio', 'elementos', 'informes_tecnicos', 'notificaciones', 'calendario', 'numerario', 'ppi', 'personal']),
       allDelegacionesAccess: 0,
       canAdminModules: 0,
       isSystem: 1
@@ -482,7 +547,7 @@ function initializeSchema() {
       readOnly: 0,
       canExport: 1,
       canResetCounters: 0,
-      allowedModules: JSON.stringify(['dashboard', 'expedientes', 'sin_oficio', 'elementos', 'informes_tecnicos', 'calendario', 'numerario', 'ppi', 'personal']),
+      allowedModules: JSON.stringify(['dashboard', 'expedientes', 'seguimiento_expedientes', 'sin_oficio', 'elementos', 'informes_tecnicos', 'notificaciones', 'calendario', 'numerario', 'ppi', 'personal']),
       allDelegacionesAccess: 0,
       canAdminModules: 0,
       isSystem: 1
@@ -496,7 +561,7 @@ function initializeSchema() {
       readOnly: 0,
       canExport: 1,
       canResetCounters: 0,
-      allowedModules: JSON.stringify(['dashboard', 'expedientes', 'sin_oficio', 'elementos', 'informes_tecnicos', 'calendario', 'numerario', 'ppi']),
+      allowedModules: JSON.stringify(['dashboard', 'expedientes', 'seguimiento_expedientes', 'sin_oficio', 'elementos', 'informes_tecnicos', 'notificaciones', 'calendario', 'numerario', 'ppi']),
       allDelegacionesAccess: 0,
       canAdminModules: 0,
       isSystem: 0
@@ -510,7 +575,7 @@ function initializeSchema() {
       readOnly: 0,
       canExport: 1,
       canResetCounters: 1,
-      allowedModules: JSON.stringify(['dashboard', 'expedientes', 'sin_oficio', 'elementos', 'informes_tecnicos', 'calendario', 'numerario', 'ppi', 'personal']),
+      allowedModules: JSON.stringify(['dashboard', 'expedientes', 'seguimiento_expedientes', 'sin_oficio', 'elementos', 'informes_tecnicos', 'notificaciones', 'calendario', 'numerario', 'ppi', 'personal']),
       allDelegacionesAccess: 0,
       canAdminModules: 0,
       isSystem: 0
@@ -524,7 +589,7 @@ function initializeSchema() {
       readOnly: 1,
       canExport: 1,
       canResetCounters: 0,
-      allowedModules: JSON.stringify(['dashboard', 'tareas', 'expedientes', 'sin_oficio', 'elementos', 'informes_tecnicos', 'calendario', 'numerario', 'ppi', 'personal']),
+      allowedModules: JSON.stringify(['dashboard', 'tareas', 'expedientes', 'seguimiento_expedientes', 'sin_oficio', 'elementos', 'informes_tecnicos', 'notificaciones', 'calendario', 'numerario', 'ppi', 'personal']),
       allDelegacionesAccess: 1,
       canAdminModules: 0,
       isSystem: 0
@@ -539,7 +604,7 @@ function initializeSchema() {
       canExport: 1,
       canResetCounters: 1,
       canConfigurePlazos: 1,
-      allowedModules: JSON.stringify(['dashboard', 'tareas', 'expedientes', 'sin_oficio', 'elementos', 'informes_tecnicos', 'calendario', 'numerario', 'ppi', 'personal', 'membrete', 'catalogos', 'respaldos', 'usuarios', 'roles']),
+      allowedModules: JSON.stringify(['dashboard', 'tareas', 'expedientes', 'seguimiento_expedientes', 'sin_oficio', 'elementos', 'informes_tecnicos', 'notificaciones', 'calendario', 'numerario', 'ppi', 'personal', 'membrete', 'catalogos', 'respaldos', 'usuarios', 'roles']),
       allDelegacionesAccess: 0,
       canAdminModules: 1,
       isSystem: 1
@@ -554,7 +619,7 @@ function initializeSchema() {
       canExport: 1,
       canResetCounters: 1,
       canConfigurePlazos: 1,
-      allowedModules: JSON.stringify(['dashboard', 'tareas', 'expedientes', 'sin_oficio', 'elementos', 'informes_tecnicos', 'calendario', 'numerario', 'ppi', 'personal', 'membrete', 'catalogos', 'respaldos', 'usuarios', 'roles', 'modulos', 'auditoria']),
+      allowedModules: JSON.stringify(['dashboard', 'tareas', 'expedientes', 'seguimiento_expedientes', 'sin_oficio', 'elementos', 'informes_tecnicos', 'notificaciones', 'calendario', 'numerario', 'ppi', 'personal', 'membrete', 'catalogos', 'respaldos', 'usuarios', 'roles', 'modulos', 'auditoria']),
       allDelegacionesAccess: 1,
       canAdminModules: 1,
       isSystem: 1
@@ -600,7 +665,7 @@ function initializeSchema() {
   const countUsers = db.prepare('SELECT count(*) as count FROM users').get() as { count: number };
   if (countUsers.count === 0) {
     const allModules = [
-      'dashboard', 'tareas', 'expedientes', 'sin_oficio', 'elementos', 'informes_tecnicos', 'calendario', 'numerario', 'ppi',
+      'dashboard', 'tareas', 'expedientes', 'seguimiento_expedientes', 'sin_oficio', 'elementos', 'informes_tecnicos', 'notificaciones', 'calendario', 'numerario', 'ppi',
       'personal',
       'membrete', 'catalogos', 'respaldos', 'usuarios', 'roles', 'modulos', 'auditoria'
     ];
@@ -1291,6 +1356,120 @@ function initializeSchema() {
     }
   } catch (err) {
     console.warn('[D.I.F. Migration v7 Informes/Roles/Dependencia Warning]:', err);
+  }
+
+  // One-time idempotent migration v8: add 'notificaciones' module to all roles, users & nav_modules
+  try {
+    const v8Done = db.prepare("SELECT valueJson FROM app_settings WHERE key = 'migrated_notificaciones_custodia_v1'").get();
+    if (!v8Done) {
+      const addNotifModule = (raw: string | null | undefined): string[] => {
+        const parsed = (() => {
+          try { return JSON.parse(raw || '[]'); } catch { return []; }
+        })();
+        const list: string[] = Array.isArray(parsed) ? [...parsed] : [];
+        if (!list.includes('notificaciones')) {
+          const infIdx = list.indexOf('informes_tecnicos');
+          const insertIdx = infIdx >= 0 ? infIdx + 1 : list.length;
+          list.splice(insertIdx, 0, 'notificaciones');
+        }
+        return list;
+      };
+
+      const roleRows = db.prepare('SELECT id, allowedModules FROM custom_roles').all() as { id: number; allowedModules: string }[];
+      const updRole = db.prepare('UPDATE custom_roles SET allowedModules = ? WHERE id = ?');
+      for (const r of roleRows) {
+        updRole.run(JSON.stringify(addNotifModule(r.allowedModules)), r.id);
+      }
+
+      const userRows = db.prepare('SELECT id, allowedModules FROM users').all() as { id: number; allowedModules: string }[];
+      const updUser = db.prepare('UPDATE users SET allowedModules = ? WHERE id = ?');
+      for (const u of userRows) {
+        updUser.run(JSON.stringify(addNotifModule(u.allowedModules)), u.id);
+      }
+
+      const navRow = db.prepare("SELECT valueJson FROM app_settings WHERE key = 'nav_modules'").get() as { valueJson: string } | undefined;
+      if (navRow?.valueJson) {
+        try {
+          const navList = JSON.parse(navRow.valueJson);
+          if (Array.isArray(navList) && !navList.some((m: any) => m?.id === 'notificaciones')) {
+            const infIdx = navList.findIndex((m: any) => m?.id === 'informes_tecnicos');
+            const insertIdx = infIdx >= 0 ? infIdx + 1 : navList.length;
+            navList.splice(insertIdx, 0, {
+              id: 'notificaciones',
+              label: 'Notificaciones y Avisos',
+              iconName: 'Bell',
+              order: insertIdx + 1,
+              enabled: true,
+              parentModuleId: null
+            });
+            const normalized = navList.map((m: any, idx: number) => ({ ...m, order: idx + 1 }));
+            db.prepare("UPDATE app_settings SET valueJson = ? WHERE key = 'nav_modules'").run(JSON.stringify(normalized));
+          }
+        } catch {}
+      }
+
+      db.prepare("INSERT INTO app_settings (key, valueJson) VALUES ('migrated_notificaciones_custodia_v1', ?)")
+        .run(JSON.stringify({ at: new Date().toISOString() }));
+    }
+  } catch (err) {
+    console.warn('[D.I.F. Migration v8 Notificaciones/Custodia Warning]:', err);
+  }
+
+  // One-time idempotent migration v9: add 'seguimiento_expedientes' module to all roles, users & nav_modules
+  try {
+    const v9Done = db.prepare("SELECT valueJson FROM app_settings WHERE key = 'migrated_seguimiento_expedientes_v1'").get();
+    if (!v9Done) {
+      const addSegModule = (raw: string | null | undefined): string[] => {
+        const parsed = (() => {
+          try { return JSON.parse(raw || '[]'); } catch { return []; }
+        })();
+        const list: string[] = Array.isArray(parsed) ? [...parsed] : [];
+        if (!list.includes('seguimiento_expedientes')) {
+          const expIdx = list.indexOf('expedientes');
+          const insertIdx = expIdx >= 0 ? expIdx + 1 : list.length;
+          list.splice(insertIdx, 0, 'seguimiento_expedientes');
+        }
+        return list;
+      };
+
+      const roleRows = db.prepare('SELECT id, allowedModules FROM custom_roles').all() as { id: number; allowedModules: string }[];
+      const updRole = db.prepare('UPDATE custom_roles SET allowedModules = ? WHERE id = ?');
+      for (const r of roleRows) {
+        updRole.run(JSON.stringify(addSegModule(r.allowedModules)), r.id);
+      }
+
+      const userRows = db.prepare('SELECT id, allowedModules FROM users').all() as { id: number; allowedModules: string }[];
+      const updUser = db.prepare('UPDATE users SET allowedModules = ? WHERE id = ?');
+      for (const u of userRows) {
+        updUser.run(JSON.stringify(addSegModule(u.allowedModules)), u.id);
+      }
+
+      const navRow = db.prepare("SELECT valueJson FROM app_settings WHERE key = 'nav_modules'").get() as { valueJson: string } | undefined;
+      if (navRow?.valueJson) {
+        try {
+          const navList = JSON.parse(navRow.valueJson);
+          if (Array.isArray(navList) && !navList.some((m: any) => m?.id === 'seguimiento_expedientes')) {
+            const expIdx = navList.findIndex((m: any) => m?.id === 'expedientes');
+            const insertIdx = expIdx >= 0 ? expIdx + 1 : navList.length;
+            navList.splice(insertIdx, 0, {
+              id: 'seguimiento_expedientes',
+              label: 'Seguimiento de Expedientes',
+              iconName: 'Route',
+              order: insertIdx + 1,
+              enabled: true,
+              parentModuleId: null
+            });
+            const normalized = navList.map((m: any, idx: number) => ({ ...m, order: idx + 1 }));
+            db.prepare("UPDATE app_settings SET valueJson = ? WHERE key = 'nav_modules'").run(JSON.stringify(normalized));
+          }
+        } catch {}
+      }
+
+      db.prepare("INSERT INTO app_settings (key, valueJson) VALUES ('migrated_seguimiento_expedientes_v1', ?)")
+        .run(JSON.stringify({ at: new Date().toISOString() }));
+    }
+  } catch (err) {
+    console.warn('[D.I.F. Migration v9 Seguimiento Expedientes Warning]:', err);
   }
 }
 
@@ -4007,15 +4186,21 @@ function setupApiRoutes(app: express.Express) {
       const errMsg = checkUpsertAccess(req.authUser!, 'elementos_peritados', el.id, targetDelId);
       if (errMsg) return res.status(403).json({ error: errMsg });
 
+      const existing = el.id
+        ? (db.prepare('SELECT custodiaEstado, custodiaUsuarioId, custodiaUsuarioNombre, custodiaPendienteParaUserId, custodiaPendienteParaNombre, custodiaDesde, custodiaDepositoUbicacion, custodiaDepositoFecha, custodiaUltimoMotivo FROM elementos_peritados WHERE id = ?').get(Number(el.id)) as any)
+        : null;
+
       const nowIso = new Date().toISOString();
       const stmt = db.prepare(`
         INSERT OR REPLACE INTO elementos_peritados (
           id, expedienteId, expedienteNro, anio, caratula, fechaIngreso, fechaPericia,
           informeTecnicoNro, personalDiligenciamiento, operador, elemento, marca, modelo,
           serie, imei, tareaRealizada, capacidad, color, estadoFisico, colorEstado, precinto, claveAcceso,
-          estadoPericia, resultadoDetalle, observaciones, createdAt, updatedAt, delegacionId
+          estadoPericia, resultadoDetalle, observaciones, createdAt, updatedAt, delegacionId,
+          custodiaEstado, custodiaUsuarioId, custodiaUsuarioNombre, custodiaPendienteParaUserId,
+          custodiaPendienteParaNombre, custodiaDesde, custodiaDepositoUbicacion, custodiaDepositoFecha, custodiaUltimoMotivo
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `);
       const info = stmt.run(
         el.id || null,
@@ -4045,7 +4230,16 @@ function setupApiRoutes(app: express.Express) {
         el.observaciones || '',
         el.createdAt || nowIso,
         nowIso,
-        targetDelId
+        targetDelId,
+        el.custodiaEstado || existing?.custodiaEstado || 'SIN_ASIGNAR',
+        el.custodiaUsuarioId !== undefined ? el.custodiaUsuarioId : (existing?.custodiaUsuarioId ?? null),
+        el.custodiaUsuarioNombre !== undefined ? el.custodiaUsuarioNombre : (existing?.custodiaUsuarioNombre ?? null),
+        el.custodiaPendienteParaUserId !== undefined ? el.custodiaPendienteParaUserId : (existing?.custodiaPendienteParaUserId ?? null),
+        el.custodiaPendienteParaNombre !== undefined ? el.custodiaPendienteParaNombre : (existing?.custodiaPendienteParaNombre ?? null),
+        el.custodiaDesde !== undefined ? el.custodiaDesde : (existing?.custodiaDesde ?? null),
+        el.custodiaDepositoUbicacion !== undefined ? el.custodiaDepositoUbicacion : (existing?.custodiaDepositoUbicacion ?? null),
+        el.custodiaDepositoFecha !== undefined ? el.custodiaDepositoFecha : (existing?.custodiaDepositoFecha ?? null),
+        el.custodiaUltimoMotivo !== undefined ? el.custodiaUltimoMotivo : (existing?.custodiaUltimoMotivo ?? null)
       );
       res.json({ id: el.id || info.lastInsertRowid, success: true });
     } catch (err: any) {
@@ -4118,10 +4312,732 @@ function setupApiRoutes(app: express.Express) {
       const errMsg = checkDeleteAccess(req.authUser!, 'elementos_peritados', id);
       if (errMsg) return res.status(403).json({ error: errMsg });
 
+      db.prepare('DELETE FROM custodia_movimientos WHERE elementoId = ?').run(id);
       db.prepare('DELETE FROM elementos_peritados WHERE id = ?').run(id);
       res.json({ success: true });
     } catch (err: any) {
       console.error('[DELETE /api/elementos error]:', err.message);
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  // Directorio liviano de usuarios (sin contraseñas ni emails) para asignación de custodia y avisos
+  app.get('/api/users/directory', requireAuth, (req: AuthedRequest, res: Response) => {
+    try {
+      const actor = req.authUser!;
+      const rows = db
+        .prepare('SELECT id, username, nombreApellido, rol, delegacionId FROM users ORDER BY nombreApellido ASC, id ASC')
+        .all() as { id: number; username: string; nombreApellido: string; rol: string; delegacionId: number }[];
+      const visible = rows.filter(
+        (u) => actor.rol === 'superusuario' || canAccessDelegacion(actor, u.delegacionId)
+      );
+      res.json(visible);
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  // -------------------------------------------------------------
+  // Cadena de Custodia / Seguimiento de Elementos Secuestrados
+  // -------------------------------------------------------------
+  app.get('/api/custodia/movimientos', requireAuth, (req: AuthedRequest, res: Response) => {
+    try {
+      const actor = req.authUser!;
+      const filter = buildDelegacionFilter(actor, null);
+      if (!filter) return res.status(403).json({ error: 'Sin acceso a la delegación.' });
+
+      const conditions: string[] = [];
+      const params: any[] = [];
+      if (filter.clause) {
+        conditions.push(filter.clause.replace(/^WHERE\s+/i, ''));
+        params.push(...filter.params);
+      }
+
+      if (req.query.elementoId) {
+        const elId = parsePositiveId(String(req.query.elementoId));
+        if (elId) {
+          conditions.push('elementoId = ?');
+          params.push(elId);
+        }
+      }
+      if (req.query.expedienteId) {
+        const expId = parsePositiveId(String(req.query.expedienteId));
+        if (expId) {
+          conditions.push('expedienteId = ?');
+          params.push(expId);
+        }
+      }
+      if (req.query.informeTecnicoNro) {
+        conditions.push('informeTecnicoNro = ?');
+        params.push(String(req.query.informeTecnicoNro).trim());
+      }
+
+      const whereSql = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+      const rows = db
+        .prepare(`SELECT * FROM custodia_movimientos ${whereSql} ORDER BY id DESC LIMIT 300`)
+        .all(...params);
+      res.json(rows);
+    } catch (err: any) {
+      console.error('[GET /api/custodia/movimientos error]:', err.message);
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  app.post('/api/custodia/accion', requireAuth, (req: AuthedRequest, res: Response) => {
+    try {
+      const actor = req.authUser!;
+      const body = req.body || {};
+      const accion = String(body.accion || '').toUpperCase().trim();
+      const validAcciones = ['DESIGNACION', 'ACEPTAR', 'RECHAZAR', 'TRANSFERIR', 'DEPOSITO', 'RETIRAR_DEPOSITO'];
+      if (!validAcciones.includes(accion)) {
+        return res.status(400).json({ error: 'Acción de custodia inválida.' });
+      }
+
+      const rawIds: any[] = Array.isArray(body.elementoIds)
+        ? body.elementoIds
+        : body.elementoId
+        ? [body.elementoId]
+        : [];
+      const elementoIds = Array.from(
+        new Set(rawIds.map((v) => parsePositiveId(String(v))).filter((n): n is number => Boolean(n)))
+      );
+
+      const expedienteId = body.expedienteId ? parsePositiveId(String(body.expedienteId)) : null;
+      const informeTecnicoNro = String(body.informeTecnicoNro || '').trim();
+      const targetUserId = body.targetUserId ? parsePositiveId(String(body.targetUserId)) : null;
+      const ubicacionDeposito = String(body.ubicacionDeposito || '').trim();
+      const observaciones = String(body.observaciones || '').trim().slice(0, 1000);
+      const notifyTarget = body.notifyTarget !== false;
+
+      if (elementoIds.length === 0 && !expedienteId) {
+        return res.status(400).json({ error: 'Debe indicar al menos un elemento o un expediente.' });
+      }
+
+      const targetUser = targetUserId
+        ? (db.prepare('SELECT id, username, nombreApellido, delegacionId FROM users WHERE id = ?').get(targetUserId) as any)
+        : null;
+
+      if ((accion === 'TRANSFERIR' || accion === 'DESIGNACION') && !targetUser && !String(body.targetUserLabel || '').trim()) {
+        return res.status(400).json({ error: 'Debe seleccionar el usuario destinatario.' });
+      }
+      if (accion === 'RECHAZAR' && !observaciones) {
+        return res.status(400).json({ error: 'Debe indicar el motivo del rechazo.' });
+      }
+      if (accion === 'DEPOSITO' && !ubicacionDeposito) {
+        return res.status(400).json({ error: 'Debe indicar la ubicación en Depósito de Secuestro.' });
+      }
+
+      // Check permissions: Read-only users can still ACCEPT/REJECT items assigned specifically to them
+      const isReadOnlyUser = Boolean(actor.readOnly) && actor.rol !== 'superusuario';
+      if (isReadOnlyUser && accion !== 'ACEPTAR' && accion !== 'RECHAZAR') {
+        return res.status(403).json({ error: 'Su usuario es de solo lectura y no puede realizar esta acción de custodia.' });
+      }
+
+      const nowIso = new Date().toISOString();
+      const nowD = new Date();
+      const fechaHoyStr = `${String(nowD.getDate()).padStart(2, '0')}/${String(nowD.getMonth() + 1).padStart(2, '0')}/${nowD.getFullYear()} ${String(nowD.getHours()).padStart(2, '0')}:${String(nowD.getMinutes()).padStart(2, '0')}`;
+      const actorName = String(actor.nombreApellido || actor.username || 'Usuario');
+      const targetName = targetUser
+        ? String(targetUser.nombreApellido || targetUser.username)
+        : String(body.targetUserLabel || '').trim();
+      const isAdminOrSuper = actor.rol === 'superusuario' || actor.rol === 'Administrador' || actor.rol === 'Jefe de Turno';
+
+      const elems: any[] =
+        elementoIds.length > 0
+          ? (db
+              .prepare(`SELECT * FROM elementos_peritados WHERE id IN (${elementoIds.map(() => '?').join(',')})`)
+              .all(...elementoIds) as any[])
+          : (db.prepare('SELECT * FROM elementos_peritados WHERE expedienteId = ?').all(expedienteId) as any[]);
+
+      for (const el of elems) {
+        if (!canAccessDelegacion(actor, el.delegacionId || 1)) {
+          return res.status(403).json({ error: 'Sin acceso a elementos de otra delegación.' });
+        }
+        if (accion === 'ACEPTAR' || accion === 'RECHAZAR') {
+          const isPendingRecipient = Number(el.custodiaPendienteParaUserId) === Number(actor.id);
+          if (!isPendingRecipient && !isAdminOrSuper) {
+            return res.status(403).json({
+              error: 'Solo el usuario destinatario designado (o un Administrador/Superusuario) puede aceptar o rechazar estos elementos.'
+            });
+          }
+        }
+      }
+
+      const resolvedDelId = elems[0]?.delegacionId || actor.delegacionId || 1;
+      const resolvedExpId = expedienteId || elems[0]?.expedienteId || null;
+      const resolvedInfNro = informeTecnicoNro || String(elems[0]?.informeTecnicoNro || '').trim();
+      const elemResumen = elems.length > 0
+        ? elems
+            .slice(0, 4)
+            .map((e) => `${e.elemento}${e.marca ? ` ${e.marca}` : ''}${e.modelo ? ` ${e.modelo}` : ''}`.trim())
+            .join(', ') + (elems.length > 4 ? ` (+${elems.length - 4} más)` : '')
+        : 'Sin elementos físicos registrados aún';
+
+      const tx = db.transaction(() => {
+        const insMov = db.prepare(`
+          INSERT INTO custodia_movimientos (
+            elementoId, expedienteId, informeTecnicoNro, tipoEvento,
+            deUsuarioId, deUsuarioNombre, aUsuarioId, aUsuarioNombre,
+            ubicacionDeposito, observaciones, realizadoPorUserId, realizadoPorNombre,
+            delegacionId, createdAt
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `);
+
+        const notifiedSenderIds = new Set<number>();
+
+        for (const el of elems) {
+          const prevHolderId = el.custodiaUsuarioId ? Number(el.custodiaUsuarioId) : null;
+          const prevHolderName = String(el.custodiaUsuarioNombre || el.personalDiligenciamiento || '');
+
+          if (accion === 'DESIGNACION') {
+            db.prepare(`
+              UPDATE elementos_peritados SET
+                custodiaEstado = 'EN_ESPERA_RECEPCION',
+                custodiaPendienteParaUserId = ?,
+                custodiaPendienteParaNombre = ?,
+                custodiaDesde = ?,
+                custodiaUltimoMotivo = ?,
+                updatedAt = ?
+              WHERE id = ?
+            `).run(targetUser?.id || null, targetName, nowIso, observaciones || 'Designado para confección de informe', nowIso, el.id);
+
+            insMov.run(
+              el.id,
+              el.expedienteId || resolvedExpId,
+              resolvedInfNro || el.informeTecnicoNro || '',
+              'DESIGNACION',
+              actor.id,
+              actorName,
+              targetUser?.id || null,
+              targetName,
+              null,
+              observaciones || 'Designación con elementos pendientes de aceptación',
+              actor.id,
+              actorName,
+              el.delegacionId || resolvedDelId,
+              nowIso
+            );
+          } else if (accion === 'ACEPTAR') {
+            db.prepare(`
+              UPDATE elementos_peritados SET
+                custodiaEstado = 'EN_PODER_PERITO',
+                custodiaUsuarioId = ?,
+                custodiaUsuarioNombre = ?,
+                custodiaPendienteParaUserId = NULL,
+                custodiaPendienteParaNombre = NULL,
+                custodiaDesde = ?,
+                custodiaDepositoUbicacion = NULL,
+                custodiaDepositoFecha = NULL,
+                custodiaUltimoMotivo = ?,
+                updatedAt = ?
+              WHERE id = ?
+            `).run(actor.id, actorName, nowIso, observaciones || 'Recepción aceptada conforme', nowIso, el.id);
+
+            insMov.run(
+              el.id,
+              el.expedienteId || resolvedExpId,
+              resolvedInfNro || el.informeTecnicoNro || '',
+              'ACEPTACION',
+              prevHolderId,
+              prevHolderName || String(el.custodiaPendienteParaNombre || ''),
+              actor.id,
+              actorName,
+              null,
+              observaciones || 'Recepción aceptada bajo custodia activa',
+              actor.id,
+              actorName,
+              el.delegacionId || resolvedDelId,
+              nowIso
+            );
+
+            // Look up who initiated the pending assignment/transfer
+            const lastMov = db
+              .prepare("SELECT realizadoPorUserId FROM custodia_movimientos WHERE elementoId = ? AND tipoEvento IN ('DESIGNACION', 'TRANSFERENCIA') ORDER BY id DESC LIMIT 1")
+              .get(el.id) as { realizadoPorUserId?: number } | undefined;
+            if (lastMov?.realizadoPorUserId && Number(lastMov.realizadoPorUserId) !== Number(actor.id)) {
+              notifiedSenderIds.add(Number(lastMov.realizadoPorUserId));
+            }
+          } else if (accion === 'RECHAZAR') {
+            db.prepare(`
+              UPDATE elementos_peritados SET
+                custodiaEstado = 'RECHAZADO',
+                custodiaPendienteParaUserId = NULL,
+                custodiaPendienteParaNombre = NULL,
+                custodiaDesde = ?,
+                custodiaUltimoMotivo = ?,
+                updatedAt = ?
+              WHERE id = ?
+            `).run(nowIso, observaciones, nowIso, el.id);
+
+            insMov.run(
+              el.id,
+              el.expedienteId || resolvedExpId,
+              resolvedInfNro || el.informeTecnicoNro || '',
+              'RECHAZO',
+              actor.id,
+              actorName,
+              prevHolderId,
+              prevHolderName,
+              null,
+              observaciones,
+              actor.id,
+              actorName,
+              el.delegacionId || resolvedDelId,
+              nowIso
+            );
+
+            const lastMov = db
+              .prepare("SELECT realizadoPorUserId FROM custodia_movimientos WHERE elementoId = ? AND tipoEvento IN ('DESIGNACION', 'TRANSFERENCIA') ORDER BY id DESC LIMIT 1")
+              .get(el.id) as { realizadoPorUserId?: number } | undefined;
+            if (lastMov?.realizadoPorUserId && Number(lastMov.realizadoPorUserId) !== Number(actor.id)) {
+              notifiedSenderIds.add(Number(lastMov.realizadoPorUserId));
+            }
+          } else if (accion === 'TRANSFERIR') {
+            db.prepare(`
+              UPDATE elementos_peritados SET
+                custodiaEstado = 'TRANSFERIDO_PENDIENTE',
+                custodiaPendienteParaUserId = ?,
+                custodiaPendienteParaNombre = ?,
+                custodiaDesde = ?,
+                custodiaUltimoMotivo = ?,
+                updatedAt = ?
+              WHERE id = ?
+            `).run(targetUser?.id || null, targetName, nowIso, observaciones || 'Transferido a otro usuario', nowIso, el.id);
+
+            insMov.run(
+              el.id,
+              el.expedienteId || resolvedExpId,
+              resolvedInfNro || el.informeTecnicoNro || '',
+              'TRANSFERENCIA',
+              prevHolderId || actor.id,
+              prevHolderName || actorName,
+              targetUser?.id || null,
+              targetName,
+              null,
+              observaciones || 'Transferencia de custodia pendiente de aceptación',
+              actor.id,
+              actorName,
+              el.delegacionId || resolvedDelId,
+              nowIso
+            );
+          } else if (accion === 'DEPOSITO') {
+            db.prepare(`
+              UPDATE elementos_peritados SET
+                custodiaEstado = 'EN_DEPOSITO',
+                custodiaUsuarioId = NULL,
+                custodiaUsuarioNombre = NULL,
+                custodiaPendienteParaUserId = NULL,
+                custodiaPendienteParaNombre = NULL,
+                custodiaDesde = ?,
+                custodiaDepositoUbicacion = ?,
+                custodiaDepositoFecha = ?,
+                custodiaUltimoMotivo = ?,
+                updatedAt = ?
+              WHERE id = ?
+            `).run(nowIso, ubicacionDeposito, fechaHoyStr, observaciones || 'Guardado en Depósito de Secuestro', nowIso, el.id);
+
+            insMov.run(
+              el.id,
+              el.expedienteId || resolvedExpId,
+              resolvedInfNro || el.informeTecnicoNro || '',
+              'DEPOSITO',
+              prevHolderId || actor.id,
+              prevHolderName || actorName,
+              null,
+              'Depósito de Secuestro',
+              ubicacionDeposito,
+              observaciones || 'Resguardado en Depósito de Secuestro',
+              actor.id,
+              actorName,
+              el.delegacionId || resolvedDelId,
+              nowIso
+            );
+          } else if (accion === 'RETIRAR_DEPOSITO') {
+            if (targetUser) {
+              db.prepare(`
+                UPDATE elementos_peritados SET
+                  custodiaEstado = 'EN_ESPERA_RECEPCION',
+                  custodiaPendienteParaUserId = ?,
+                  custodiaPendienteParaNombre = ?,
+                  custodiaDesde = ?,
+                  custodiaDepositoUbicacion = NULL,
+                  custodiaDepositoFecha = NULL,
+                  custodiaUltimoMotivo = ?,
+                  updatedAt = ?
+                WHERE id = ?
+              `).run(targetUser.id, targetName, nowIso, observaciones || 'Retirado de Depósito — pendiente de aceptar', nowIso, el.id);
+            } else {
+              db.prepare(`
+                UPDATE elementos_peritados SET
+                  custodiaEstado = 'EN_PODER_PERITO',
+                  custodiaUsuarioId = ?,
+                  custodiaUsuarioNombre = ?,
+                  custodiaPendienteParaUserId = NULL,
+                  custodiaPendienteParaNombre = NULL,
+                  custodiaDesde = ?,
+                  custodiaDepositoUbicacion = NULL,
+                  custodiaDepositoFecha = NULL,
+                  custodiaUltimoMotivo = ?,
+                  updatedAt = ?
+                WHERE id = ?
+              `).run(actor.id, actorName, nowIso, observaciones || 'Retirado de Depósito de Secuestro', nowIso, el.id);
+            }
+
+            insMov.run(
+              el.id,
+              el.expedienteId || resolvedExpId,
+              resolvedInfNro || el.informeTecnicoNro || '',
+              'RETIRO_DEPOSITO',
+              null,
+              'Depósito de Secuestro',
+              targetUser?.id || actor.id,
+              targetUser ? targetName : actorName,
+              el.custodiaDepositoUbicacion || null,
+              observaciones || 'Retiro de elemento del Depósito de Secuestro',
+              actor.id,
+              actorName,
+              el.delegacionId || resolvedDelId,
+              nowIso
+            );
+          }
+        }
+
+        // Generate Notifications
+        const insNotif = db.prepare(`
+          INSERT INTO notificaciones (
+            userId, usuarioNombre, tipo, prioridad, titulo, mensaje,
+            moduloDestino, expedienteId, informeTecnicoNro, elementoIdsJson,
+            leida, creadoPorUserId, creadoPorNombre, delegacionId, createdAt
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)
+        `);
+        const elIdsJson = JSON.stringify(elems.map((e) => e.id));
+        const infLabel = resolvedInfNro ? `Inf. Téc. N° ${resolvedInfNro}` : resolvedExpId ? `Expte. ID #${resolvedExpId}` : 'Elementos';
+
+        if (notifyTarget) {
+          if (accion === 'DESIGNACION') {
+            insNotif.run(
+              targetUser?.id || null,
+              targetName || 'Todos',
+              elems.length > 0 ? 'CUSTODIA_RECEPCION' : 'DESIGNACION_INFORME',
+              'IMPORTANTE',
+              elems.length > 0
+                ? `Designación y elementos por aceptar — ${infLabel}`
+                : `Designación para confeccionar informe — ${infLabel}`,
+              elems.length > 0
+                ? `${actorName} te designó para confeccionar ${infLabel} con ${elems.length} elemento(s): ${elemResumen}. Debes aceptar la recepción.${observaciones ? ` Motivo: ${observaciones}` : ''}`
+                : `${actorName} te designó para confeccionar ${infLabel}.${observaciones ? ` Detalle: ${observaciones}` : ''}`,
+              'informes_tecnicos',
+              resolvedExpId,
+              resolvedInfNro,
+              elIdsJson,
+              actor.id,
+              actorName,
+              resolvedDelId,
+              nowIso
+            );
+          } else if (accion === 'TRANSFERIR') {
+            insNotif.run(
+              targetUser?.id || null,
+              targetName,
+              'CUSTODIA_TRANSFERENCIA',
+              'URGENTE',
+              `Transferencia de elementos pendiente — ${infLabel}`,
+              `${actorName} te envió ${elems.length} elemento(s) (${elemResumen}) correspondiente(s) a ${infLabel}. Debes aceptar o rechazar la recepción.${observaciones ? ` Motivo: ${observaciones}` : ''}`,
+              'informes_tecnicos',
+              resolvedExpId,
+              resolvedInfNro,
+              elIdsJson,
+              actor.id,
+              actorName,
+              resolvedDelId,
+              nowIso
+            );
+          } else if (accion === 'ACEPTAR') {
+            for (const senderId of notifiedSenderIds) {
+              const sUser = db.prepare('SELECT nombreApellido, username FROM users WHERE id = ?').get(senderId) as any;
+              insNotif.run(
+                senderId,
+                sUser?.nombreApellido || sUser?.username || '',
+                'CUSTODIA_ACEPTADA',
+                'NORMAL',
+                `Recepción aceptada — ${infLabel}`,
+                `${actorName} aceptó la recepción de ${elems.length} elemento(s) (${elemResumen}) de ${infLabel}.${observaciones ? ` Nota: ${observaciones}` : ''}`,
+                'informes_tecnicos',
+                resolvedExpId,
+                resolvedInfNro,
+                elIdsJson,
+                actor.id,
+                actorName,
+                resolvedDelId,
+                nowIso
+              );
+            }
+          } else if (accion === 'RECHAZAR') {
+            for (const senderId of notifiedSenderIds) {
+              const sUser = db.prepare('SELECT nombreApellido, username FROM users WHERE id = ?').get(senderId) as any;
+              insNotif.run(
+                senderId,
+                sUser?.nombreApellido || sUser?.username || '',
+                'CUSTODIA_RECHAZADA',
+                'URGENTE',
+                `Recepción rechazada — ${infLabel}`,
+                `${actorName} rechazó la recepción de ${elems.length} elemento(s) (${elemResumen}) de ${infLabel}. Motivo: ${observaciones}`,
+                'informes_tecnicos',
+                resolvedExpId,
+                resolvedInfNro,
+                elIdsJson,
+                actor.id,
+                actorName,
+                resolvedDelId,
+                nowIso
+              );
+            }
+          } else if (accion === 'DEPOSITO') {
+            insNotif.run(
+              null,
+              'División',
+              'CUSTODIA_DEPOSITO',
+              'NORMAL',
+              `Guardado en Depósito de Secuestro — ${infLabel}`,
+              `${actorName} guardó ${elems.length} elemento(s) (${elemResumen}) en Depósito de Secuestro. Ubicación: ${ubicacionDeposito}.${observaciones ? ` Obs.: ${observaciones}` : ''}`,
+              'informes_tecnicos',
+              resolvedExpId,
+              resolvedInfNro,
+              elIdsJson,
+              actor.id,
+              actorName,
+              resolvedDelId,
+              nowIso
+            );
+          } else if (accion === 'RETIRAR_DEPOSITO' && targetUser && targetUser.id !== actor.id) {
+            insNotif.run(
+              targetUser.id,
+              targetName,
+              'CUSTODIA_RECEPCION',
+              'IMPORTANTE',
+              `Retiro de Depósito asignado — ${infLabel}`,
+              `${actorName} retiró ${elems.length} elemento(s) (${elemResumen}) del Depósito de Secuestro y los asignó a tu custodia. Debes aceptar la recepción.`,
+              'informes_tecnicos',
+              resolvedExpId,
+              resolvedInfNro,
+              elIdsJson,
+              actor.id,
+              actorName,
+              resolvedDelId,
+              nowIso
+            );
+          }
+        }
+      });
+
+      tx();
+
+      recordAuditLog({
+        categoria: 'MODIFICACION',
+        operacion: `CUSTODIA_${accion}`,
+        modulo: 'Cadena de Custodia',
+        entidad: 'elementos_peritados',
+        entidadId: elems.map((e) => e.id).join(',') || String(resolvedExpId || ''),
+        descripcion: `${actorName} ejecutó ${accion} sobre ${elems.length} elemento(s) (${resolvedInfNro || 'sin N°'})${targetName ? ` → ${targetName}` : ''}${ubicacionDeposito ? ` [${ubicacionDeposito}]` : ''}`,
+        detalles: { accion, elementoIds: elems.map((e) => e.id), informeTecnicoNro: resolvedInfNro, targetUserId, ubicacionDeposito, observaciones },
+        usuario: actor.username,
+        usuarioNombre: actor.nombreApellido,
+        usuarioRol: actor.rol,
+        delegacionId: resolvedDelId,
+        ipAddress: getClientIp(req)
+      });
+
+      res.json({ success: true, updatedCount: elems.length });
+    } catch (err: any) {
+      console.error('[POST /api/custodia/accion error]:', err.message);
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  // -------------------------------------------------------------
+  // Módulo de Notificaciones y Avisos del Sistema
+  // -------------------------------------------------------------
+  app.get('/api/notificaciones', requireAuth, (req: AuthedRequest, res: Response) => {
+    try {
+      const actor = req.authUser!;
+      const scopeAll = req.query.scope === 'all' && (actor.rol === 'superusuario' || actor.rol === 'Administrador');
+      const filter = buildDelegacionFilter(actor, null);
+      if (!filter) return res.status(403).json({ error: 'Sin acceso a la delegación.' });
+
+      const conditions: string[] = [];
+      const params: any[] = [];
+      if (filter.clause) {
+        conditions.push(filter.clause.replace(/^WHERE\s+/i, ''));
+        params.push(...filter.params);
+      }
+      if (!scopeAll) {
+        conditions.push('(userId = ? OR userId IS NULL)');
+        params.push(actor.id);
+      }
+
+      const whereSql = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+      const rows = (
+        db.prepare(`SELECT * FROM notificaciones ${whereSql} ORDER BY id DESC LIMIT 250`).all(...params) as any[]
+      ).map((r) => ({
+        ...r,
+        leida: Boolean(r.leida),
+        elementoIds: (() => {
+          try {
+            const p = JSON.parse(r.elementoIdsJson || '[]');
+            return Array.isArray(p) ? p : [];
+          } catch {
+            return [];
+          }
+        })()
+      }));
+
+      // Unread count specifically for current user (personal + division general notices)
+      const unreadParams: any[] = [actor.id];
+      let unreadDelClause = '';
+      if (filter.clause) {
+        unreadDelClause = `AND ${filter.clause.replace(/^WHERE\s+/i, '')}`;
+        unreadParams.push(...filter.params);
+      }
+      const unreadRow = db
+        .prepare(`SELECT COUNT(*) as cnt FROM notificaciones WHERE leida = 0 AND (userId = ? OR userId IS NULL) ${unreadDelClause}`)
+        .get(...unreadParams) as { cnt: number };
+
+      res.json({ items: rows, unreadCount: unreadRow?.cnt || 0 });
+    } catch (err: any) {
+      console.error('[GET /api/notificaciones error]:', err.message);
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  app.post('/api/notificaciones', requireAuth, (req: AuthedRequest, res: Response) => {
+    try {
+      const actor = req.authUser!;
+      if (actor.readOnly && actor.rol !== 'superusuario') {
+        return res.status(403).json({ error: 'Su usuario es de solo lectura.' });
+      }
+      const body = req.body || {};
+      const titulo = String(body.titulo || '').trim().slice(0, 180);
+      const mensaje = String(body.mensaje || '').trim().slice(0, 2000);
+      if (!titulo || !mensaje) {
+        return res.status(400).json({ error: 'Título y mensaje son obligatorios.' });
+      }
+
+      const validPrioridades = ['NORMAL', 'IMPORTANTE', 'URGENTE'];
+      const prioridad = validPrioridades.includes(String(body.prioridad || '').toUpperCase())
+        ? String(body.prioridad).toUpperCase()
+        : 'NORMAL';
+      const validTipos = [
+        'DESIGNACION_INFORME',
+        'CUSTODIA_RECEPCION',
+        'CUSTODIA_TRANSFERENCIA',
+        'CUSTODIA_ACEPTADA',
+        'CUSTODIA_RECHAZADA',
+        'CUSTODIA_DEPOSITO',
+        'AVISO_GENERAL'
+      ];
+      const tipo = validTipos.includes(String(body.tipo || '').toUpperCase())
+        ? String(body.tipo).toUpperCase()
+        : 'AVISO_GENERAL';
+
+      const targetUserId = body.userId ? parsePositiveId(String(body.userId)) : null;
+      let targetUserName = body.usuarioNombre ? String(body.usuarioNombre).trim() : 'Todos';
+      if (targetUserId) {
+        const u = db.prepare('SELECT id, nombreApellido, username FROM users WHERE id = ?').get(targetUserId) as any;
+        if (!u) return res.status(404).json({ error: 'Usuario destinatario no encontrado.' });
+        targetUserName = String(u.nombreApellido || u.username);
+      }
+
+      const nowIso = new Date().toISOString();
+      const delId = Number(body.delegacionId) || actor.delegacionId || 1;
+      const elIdsJson = Array.isArray(body.elementoIds) ? JSON.stringify(body.elementoIds) : '[]';
+      const info = db
+        .prepare(`
+          INSERT INTO notificaciones (
+            userId, usuarioNombre, tipo, prioridad, titulo, mensaje,
+            moduloDestino, expedienteId, informeTecnicoNro, elementoIdsJson,
+            leida, creadoPorUserId, creadoPorNombre, delegacionId, createdAt
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)
+        `)
+        .run(
+          targetUserId,
+          targetUserName,
+          tipo,
+          prioridad,
+          titulo,
+          mensaje,
+          body.moduloDestino ? String(body.moduloDestino).trim() : null,
+          body.expedienteId ? parsePositiveId(String(body.expedienteId)) : null,
+          body.informeTecnicoNro ? String(body.informeTecnicoNro).trim() : null,
+          elIdsJson,
+          actor.id,
+          String(actor.nombreApellido || actor.username),
+          delId,
+          nowIso
+        );
+
+      res.json({ id: info.lastInsertRowid, success: true });
+    } catch (err: any) {
+      console.error('[POST /api/notificaciones error]:', err.message);
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  app.put('/api/notificaciones/:id/leer', requireAuth, (req: AuthedRequest, res: Response) => {
+    try {
+      const actor = req.authUser!;
+      const id = parsePositiveId(req.params.id);
+      if (!id) return res.status(400).json({ error: 'ID inválido' });
+      const row = db.prepare('SELECT * FROM notificaciones WHERE id = ?').get(id) as any;
+      if (!row) return res.status(404).json({ error: 'Notificación no encontrada.' });
+
+      const isAdminOrSuper = actor.rol === 'superusuario' || actor.rol === 'Administrador';
+      if (row.userId !== null && Number(row.userId) !== Number(actor.id) && !isAdminOrSuper) {
+        return res.status(403).json({ error: 'Sin permiso para modificar esta notificación.' });
+      }
+
+      const leida = req.body?.leida !== undefined ? (req.body.leida ? 1 : 0) : 1;
+      const fechaLeida = leida ? new Date().toISOString() : null;
+      db.prepare('UPDATE notificaciones SET leida = ?, fechaLeida = ? WHERE id = ?').run(leida, fechaLeida, id);
+      res.json({ success: true, leida: Boolean(leida) });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  app.post('/api/notificaciones/leer-todas', requireAuth, (req: AuthedRequest, res: Response) => {
+    try {
+      const actor = req.authUser!;
+      const filter = buildDelegacionFilter(actor, null)!;
+      const params: any[] = [new Date().toISOString(), actor.id];
+      let delClause = '';
+      if (filter.clause) {
+        delClause = `AND ${filter.clause.replace(/^WHERE\s+/i, '')}`;
+        params.push(...filter.params);
+      }
+      db.prepare(`UPDATE notificaciones SET leida = 1, fechaLeida = ? WHERE leida = 0 AND (userId = ? OR userId IS NULL) ${delClause}`).run(...params);
+      res.json({ success: true });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  app.delete('/api/notificaciones/:id', requireAuth, (req: AuthedRequest, res: Response) => {
+    try {
+      const actor = req.authUser!;
+      const id = parsePositiveId(req.params.id);
+      if (!id) return res.status(400).json({ error: 'ID inválido' });
+      const row = db.prepare('SELECT * FROM notificaciones WHERE id = ?').get(id) as any;
+      if (!row) return res.status(404).json({ error: 'Notificación no encontrada.' });
+
+      const isAdminOrSuper = actor.rol === 'superusuario' || actor.rol === 'Administrador';
+      const isOwner = row.userId !== null && Number(row.userId) === Number(actor.id);
+      const isCreator = Number(row.creadoPorUserId) === Number(actor.id);
+      if (!isAdminOrSuper && !isOwner && !isCreator) {
+        return res.status(403).json({ error: 'Sin permiso para eliminar esta notificación.' });
+      }
+      db.prepare('DELETE FROM notificaciones WHERE id = ?').run(id);
+      res.json({ success: true });
+    } catch (err: any) {
       res.status(500).json({ error: err.message });
     }
   });
@@ -6364,11 +7280,17 @@ async function startServer() {
   setupApiRoutes(app);
 
   // Serve static files from public directory directly with caching headers
+  const staticHeaders = (res: Response, filePath: string) => {
+    if (filePath.endsWith('.mjs') || filePath.endsWith('.js')) {
+      res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+    }
+  };
   const publicPath = path.join(__dirname, 'public');
   if (fs.existsSync(publicPath)) {
     app.use(express.static(publicPath, {
       maxAge: '7d',
-      etag: true
+      etag: true,
+      setHeaders: staticHeaders
     }));
   }
 
@@ -6383,7 +7305,7 @@ async function startServer() {
   } else {
     // Production mode: Serve dist folder
     const distPath = path.join(__dirname, 'dist');
-    app.use(express.static(distPath));
+    app.use(express.static(distPath, { setHeaders: staticHeaders }));
     app.get('*', (_req: Request, res: Response) => {
       res.sendFile(path.join(distPath, 'index.html'));
     });

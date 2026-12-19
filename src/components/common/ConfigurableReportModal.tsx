@@ -93,6 +93,7 @@ export const ConfigurableReportModal: React.FC<ConfigurableReportModalProps> = (
   // PDF Preview state
   const [pdfPreviewBlob, setPdfPreviewBlob] = useState<Blob | null>(null);
   const [isPdfPreviewOpen, setIsPdfPreviewOpen] = useState(false);
+  const [previewError, setPreviewError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -105,6 +106,7 @@ export const ConfigurableReportModal: React.FC<ConfigurableReportModalProps> = (
     setFormat(defaultFormat);
     setOrientation(defaultOrientation);
     setShowInlinePreview(false);
+    setPreviewError(null);
   }, [isOpen, fields, defaultFormat, defaultOrientation]);
 
   const fieldMap = useMemo(() => new Map(fields.map((f) => [f.key, f])), [fields]);
@@ -175,10 +177,16 @@ export const ConfigurableReportModal: React.FC<ConfigurableReportModalProps> = (
   };
 
   const handleOpenPreview = () => {
+    setPreviewError(null);
     if (format === 'pdf') {
-      const doc = buildPdfDoc();
-      setPdfPreviewBlob(doc.output('blob'));
-      setIsPdfPreviewOpen(true);
+      try {
+        const doc = buildPdfDoc();
+        setPdfPreviewBlob(doc.output('blob'));
+        setIsPdfPreviewOpen(true);
+      } catch (err: any) {
+        console.error('Error generando PDF para vista preliminar:', err);
+        setPreviewError(err?.message || 'No se pudo generar la vista preliminar del PDF.');
+      }
     } else {
       setShowInlinePreview((v) => !v);
     }
@@ -550,6 +558,12 @@ export const ConfigurableReportModal: React.FC<ConfigurableReportModalProps> = (
               </div>
             )}
           </div>
+
+          {previewError && (
+            <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs font-semibold">
+              {previewError}
+            </div>
+          )}
 
           {/* Footer */}
           <div className="flex flex-wrap items-center justify-end gap-2.5 pt-3 border-t border-slate-200 dark:border-slate-800">

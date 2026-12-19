@@ -17,6 +17,11 @@ import { apiFetch } from '../../db/dexieDb';
 import { initialInstitutionalConfig } from '../../db/sgpInitialData';
 import { TableColumnDef, TableColumnsSelector, useTableColumns } from '../common/TableColumnsSelector';
 import { ConfigurableReportModal, ConfigurableReportField } from '../common/ConfigurableReportModal';
+import {
+  useViewModePagination,
+  ViewModeToolbar,
+  PaginationFooter
+} from '../common/ViewModePagination';
 
 const AUDITORIA_REPORT_FIELDS: ConfigurableReportField[] = [
   { key: 'fechaDia', label: 'Fecha', defaultVisible: true },
@@ -129,6 +134,11 @@ export const AuditoriaModule: React.FC<AuditoriaModuleProps> = ({
   // Detail & Report modal
   const [selectedEntry, setSelectedEntry] = useState<AuditLogEntry | null>(null);
   const [isReportModalOpen, setIsReportModalOpen] = useState(false);
+
+  const viewPager = useViewModePagination('auditoria', logs, {
+    defaultViewMode: 'tabla',
+    defaultPageSize: 20
+  });
 
   const fetchAuditLogs = useCallback(async () => {
     if (!isSuperuser) {
@@ -512,6 +522,16 @@ export const AuditoriaModule: React.FC<AuditoriaModuleProps> = ({
       </div>
 
       {/* Audit Log Table */}
+      <ViewModeToolbar
+        viewMode={viewPager.viewMode}
+        onChangeViewMode={viewPager.setViewMode}
+        pageSize={viewPager.pageSize}
+        onChangePageSize={viewPager.setPageSize}
+        totalItems={viewPager.totalItems}
+        startIndex={viewPager.startIndex}
+        endIndex={viewPager.endIndex}
+      />
+
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
         {errorMsg ? (
           <div className="p-8 text-center text-xs text-rose-600 dark:text-rose-400 space-y-2">
@@ -532,7 +552,7 @@ export const AuditoriaModule: React.FC<AuditoriaModuleProps> = ({
               Las operaciones, modificaciones, reseteos de contadores y accesos quedarán registrados automáticamente aquí durante {retentionDays} días.
             </p>
           </div>
-        ) : (
+        ) : viewPager.viewMode === 'tabla' ? (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs text-slate-700 dark:text-slate-300">
               <thead className="bg-slate-50 dark:bg-slate-800/80 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
@@ -546,7 +566,7 @@ export const AuditoriaModule: React.FC<AuditoriaModuleProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {logs.map((entry) => {
+                {viewPager.paginatedItems.map((entry) => {
                   const cat = CATEGORY_LABELS[entry.categoria] || {
                     label: entry.categoria,
                     tone: 'text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700'
@@ -637,8 +657,75 @@ export const AuditoriaModule: React.FC<AuditoriaModuleProps> = ({
               </tbody>
             </table>
           </div>
+        ) : viewPager.viewMode === 'lista' ? (
+          <div className="divide-y divide-slate-100 dark:divide-slate-800">
+            {viewPager.paginatedItems.map((entry) => (
+              <div
+                key={entry.id}
+                onClick={() => setSelectedEntry(entry)}
+                className="p-3.5 hover:bg-slate-50 dark:hover:bg-slate-800/40 cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
+              >
+                <div className="space-y-0.5 min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-mono text-[11px] font-bold text-slate-900 dark:text-white">{entry.fechaDia} {entry.hora}</span>
+                    <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800">{entry.operacion}</span>
+                    <span className="text-[11px] text-slate-500">{entry.modulo}</span>
+                  </div>
+                  <div className="text-slate-700 dark:text-slate-200 line-clamp-1">{entry.descripcion}</div>
+                  <div className="text-[10px] text-slate-400 font-mono">Usuario: {entry.usuario}</div>
+                </div>
+                <Eye className="w-4 h-4 text-blue-600 shrink-0" />
+              </div>
+            ))}
+          </div>
+        ) : viewPager.viewMode === 'cuadricula' ? (
+          <div className="p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {viewPager.paginatedItems.map((entry) => (
+              <div
+                key={entry.id}
+                onClick={() => setSelectedEntry(entry)}
+                className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-blue-400 cursor-pointer space-y-1.5 text-xs"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono text-[10px] font-bold text-slate-500">{entry.fechaDia} {entry.hora}</span>
+                  <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[9px] font-bold">{entry.categoria}</span>
+                </div>
+                <div className="font-mono text-[11px] font-bold text-slate-900 dark:text-white truncate">{entry.operacion}</div>
+                <div className="text-slate-600 dark:text-slate-300 line-clamp-2">{entry.descripcion}</div>
+                <div className="text-[10px] font-mono text-slate-400 pt-1 border-t border-slate-100 dark:border-slate-800">{entry.usuario}</div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="divide-y divide-slate-100 dark:divide-slate-800">
+            {viewPager.paginatedItems.map((entry) => (
+              <div
+                key={entry.id}
+                onClick={() => setSelectedEntry(entry)}
+                className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 px-3 py-1.5 text-[11px] hover:bg-slate-50 dark:hover:bg-slate-800/40 cursor-pointer"
+              >
+                <div className="flex items-center gap-2 min-w-0 flex-1">
+                  <span className="font-mono text-slate-500 shrink-0">{entry.fechaDia} {entry.hora}</span>
+                  <span className="font-mono font-bold text-slate-900 dark:text-white shrink-0">{entry.operacion}</span>
+                  <span className="truncate text-slate-600 dark:text-slate-300">{entry.descripcion}</span>
+                </div>
+                <span className="font-mono text-slate-400 shrink-0">{entry.usuario}</span>
+              </div>
+            ))}
+          </div>
         )}
       </div>
+
+      <PaginationFooter
+        currentPage={viewPager.currentPage}
+        totalPages={viewPager.totalPages}
+        totalItems={viewPager.totalItems}
+        startIndex={viewPager.startIndex}
+        endIndex={viewPager.endIndex}
+        pageSize={viewPager.pageSize}
+        onPageChange={viewPager.setCurrentPage}
+        onPageSizeChange={viewPager.setPageSize}
+      />
 
       {/* Inspection Modal */}
       {selectedEntry && (

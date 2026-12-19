@@ -31,6 +31,11 @@ import { AttachmentZoomModal } from '../common/AttachmentZoomModal';
 import { PdfPreviewModal } from '../common/PdfPreviewModal';
 import { TableColumnDef, TableColumnsSelector, useTableColumns } from '../common/TableColumnsSelector';
 import { ConfigurableReportModal, ConfigurableReportField } from '../common/ConfigurableReportModal';
+import {
+  useViewModePagination,
+  ViewModeToolbar,
+  PaginationFooter
+} from '../common/ViewModePagination';
 import { drawSgpHeader, drawSgpSignatureBlock, applySgpPageFooters } from '../../utils/sgpPdfGenerator';
 import { sgpManager } from '../../db/dexieDb';
 import { usePermissions } from '../../context/PermissionsContext';
@@ -119,7 +124,6 @@ export const PpiModule: React.FC<PpiModuleProps> = ({
   const [filterEstado, setFilterEstado] = useState('');
   const [filterOficio, setFilterOficio] = useState('');
   const [showFilters, setShowFilters] = useState(true);
-  const [viewMode, setViewMode] = useState<'cards' | 'table'>('cards');
 
   const activeFiltersCount = useMemo(() => {
     let count = 0;
@@ -234,6 +238,11 @@ export const PpiModule: React.FC<PpiModuleProps> = ({
       return true;
     });
   }, [ppiItems, filterJerarquia, filterJuzgado, filterEstado, filterOficio, searchTerm]);
+
+  const viewPager = useViewModePagination('ppi', filteredList, {
+    defaultViewMode: 'cuadricula',
+    defaultPageSize: 20
+  });
 
   const metrics = useMemo(() => {
     const total = ppiItems.length;
@@ -604,11 +613,7 @@ export const PpiModule: React.FC<PpiModuleProps> = ({
           </div>
 
           <div className="flex items-center gap-3 flex-wrap">
-            <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
-              Mostrando <strong className="text-slate-900 dark:text-white">{filteredList.length}</strong> de <strong className="text-slate-900 dark:text-white">{ppiItems.length}</strong> causas PPI
-            </div>
-
-            {viewMode === 'table' && (
+            {viewPager.viewMode === 'tabla' && (
               <TableColumnsSelector
                 columns={colCfg.columns}
                 orderedColumns={colCfg.orderedColumns}
@@ -621,29 +626,16 @@ export const PpiModule: React.FC<PpiModuleProps> = ({
                 isUsingPrincipales={colCfg.isUsingPrincipales}
               />
             )}
-
-            <div className="flex items-center bg-slate-100 dark:bg-slate-800 rounded-lg p-0.5">
-              <button
-                onClick={() => setViewMode('cards')}
-                className={`px-2.5 py-1 text-xs font-bold rounded-md transition-colors ${
-                  viewMode === 'cards'
-                    ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
-                    : 'text-slate-500 hover:text-slate-900'
-                }`}
-              >
-                Fichas
-              </button>
-              <button
-                onClick={() => setViewMode('table')}
-                className={`px-2.5 py-1 text-xs font-bold rounded-md transition-colors ${
-                  viewMode === 'table'
-                    ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
-                    : 'text-slate-500 hover:text-slate-900'
-                }`}
-              >
-                Tabla
-              </button>
-            </div>
+            <ViewModeToolbar
+              viewMode={viewPager.viewMode}
+              onChangeViewMode={viewPager.setViewMode}
+              pageSize={viewPager.pageSize}
+              onChangePageSize={viewPager.setPageSize}
+              totalItems={viewPager.totalItems}
+              startIndex={viewPager.startIndex}
+              endIndex={viewPager.endIndex}
+              compact
+            />
           </div>
         </div>
 
@@ -742,9 +734,9 @@ export const PpiModule: React.FC<PpiModuleProps> = ({
             </button>
           )}
         </div>
-      ) : viewMode === 'cards' ? (
+      ) : viewPager.viewMode === 'cuadricula' ? (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {filteredList.map((item) => {
+          {viewPager.paginatedItems.map((item) => {
             const exp = item.expediente;
             const custom = item.custom;
 
@@ -921,6 +913,86 @@ export const PpiModule: React.FC<PpiModuleProps> = ({
             );
           })}
         </div>
+      ) : viewPager.viewMode === 'lista' ? (
+        <div className="space-y-2.5">
+          {viewPager.paginatedItems.map((item) => (
+            <div
+              key={item.key}
+              className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 border-l-4 border-l-sky-500 p-4 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-3"
+            >
+              <div className="space-y-1 min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-mono font-black text-sm text-sky-900 dark:text-sky-300">
+                    {item.actuacionLabel}
+                  </span>
+                  <span className="text-[11px] font-mono text-slate-500">{item.subLabel}</span>
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+                    {item.estado}
+                  </span>
+                </div>
+                <div className="text-xs font-semibold text-slate-800 dark:text-slate-200">
+                  {item.officers.map((o) => `${o.jerarquia} ${o.apellidoNombre} (Plaza ${o.plaza})`).join(' · ')}
+                </div>
+                <div className="text-[11px] text-slate-500 truncate">
+                  {item.juzgado} • {item.requerimiento}
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  onClick={() => setViewingDetailCase(item.expediente)}
+                  className="p-1.5 text-slate-500 hover:text-sky-600 rounded-lg hover:bg-sky-50 dark:hover:bg-sky-950"
+                  title="Ver Ficha Detallada"
+                >
+                  <Eye className="w-4 h-4" />
+                </button>
+                {perms.canEdit && (
+                  <button
+                    onClick={() => {
+                      setEditingExpediente(item.expediente);
+                      setIsFormOpen(true);
+                    }}
+                    className="p-1.5 text-slate-500 hover:text-blue-600 rounded-lg hover:bg-blue-50 dark:hover:bg-blue-950"
+                    title="Editar Causa"
+                  >
+                    <Edit className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : viewPager.viewMode === 'compacta' ? (
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden divide-y divide-slate-100 dark:divide-slate-800">
+          {viewPager.paginatedItems.map((item) => (
+            <div
+              key={item.key}
+              className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 px-3 py-2 text-xs hover:bg-slate-50 dark:hover:bg-slate-800/40"
+            >
+              <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                <span className="font-mono font-bold text-sky-900 dark:text-sky-300 w-24 shrink-0 truncate">
+                  {item.actuacionLabel}
+                </span>
+                <span className="truncate font-semibold text-slate-800 dark:text-slate-200">
+                  {item.officers.map((o) => `${o.jerarquia} ${o.apellidoNombre}`).join(', ')}
+                </span>
+                <span className="hidden md:inline truncate text-slate-500 text-[11px]">
+                  {item.juzgado}
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px] font-bold text-slate-600 dark:text-slate-300">
+                  {item.estado}
+                </span>
+                <button
+                  onClick={() => setViewingDetailCase(item.expediente)}
+                  className="p-1 text-slate-500 hover:text-sky-600 rounded"
+                >
+                  <Eye className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
       ) : (
         <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
           <div className="overflow-x-auto">
@@ -942,7 +1014,7 @@ export const PpiModule: React.FC<PpiModuleProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {filteredList.map((item) => {
+                {viewPager.paginatedItems.map((item) => {
                   const exp = item.expediente;
                   const infTecNro = item.custom?.informeTecnicoNro;
                   return (
@@ -1081,6 +1153,18 @@ export const PpiModule: React.FC<PpiModuleProps> = ({
           </div>
         </div>
       )}
+
+      {/* Pagination Footer */}
+      <PaginationFooter
+        currentPage={viewPager.currentPage}
+        totalPages={viewPager.totalPages}
+        totalItems={viewPager.totalItems}
+        startIndex={viewPager.startIndex}
+        endIndex={viewPager.endIndex}
+        pageSize={viewPager.pageSize}
+        onPageChange={viewPager.setCurrentPage}
+        onPageSizeChange={viewPager.setPageSize}
+      />
 
       {/* Detail Modal for PPI Case */}
       {viewingDetailCase && (

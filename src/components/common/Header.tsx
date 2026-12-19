@@ -14,7 +14,8 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Sun,
-  Moon
+  Moon,
+  Bell
 } from 'lucide-react';
 import { InstitutionalConfig, SisPolUser, SisPolDelegacion } from '../../types/sgp';
 import { syncWithServer } from '../../db/dexieDb';
@@ -36,6 +37,8 @@ interface HeaderProps {
   isDarkMode: boolean;
   onToggleDarkMode: () => void;
   onOpenModuleAdmin?: () => void;
+  unreadNotificationsCount?: number;
+  onOpenNotifications?: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -52,7 +55,9 @@ export const Header: React.FC<HeaderProps> = ({
   onLogout,
   isDarkMode,
   onToggleDarkMode,
-  onOpenModuleAdmin
+  onOpenModuleAdmin,
+  unreadNotificationsCount = 0,
+  onOpenNotifications
 }) => {
   const [currentDateTime, setCurrentDateTime] = useState('');
   const [userMenuOpen, setUserMenuOpen] = useState(false);
@@ -228,6 +233,28 @@ export const Header: React.FC<HeaderProps> = ({
         >
           {isDarkMode ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-blue-300" />}
         </button>
+
+        {/* Notifications Bell (badge shown ONLY when unread > 0) */}
+        {onOpenNotifications && (
+          <button
+            type="button"
+            onClick={onOpenNotifications}
+            className="relative p-2 rounded-xl text-slate-300 hover:text-white hover:bg-slate-800 transition-colors border border-slate-700/60"
+            title={
+              unreadNotificationsCount > 0
+                ? `Notificaciones y Avisos (${unreadNotificationsCount} sin leer)`
+                : 'Notificaciones y Avisos'
+            }
+            aria-label="Abrir Notificaciones y Avisos"
+          >
+            <Bell className={`w-4 h-4 ${unreadNotificationsCount > 0 ? 'text-amber-400' : 'text-slate-300'}`} />
+            {unreadNotificationsCount > 0 && (
+              <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-black font-mono tabular-nums flex items-center justify-center ring-2 ring-slate-900">
+                {unreadNotificationsCount > 99 ? '99+' : unreadNotificationsCount}
+              </span>
+            )}
+          </button>
+        )}
 
         {/* PWA Multi-Platform Install Button */}
         <PWAInstallButton />

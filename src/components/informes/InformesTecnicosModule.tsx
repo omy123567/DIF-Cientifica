@@ -17,7 +17,12 @@ import {
   ShieldAlert,
   FileSpreadsheet,
   X,
-  Lock
+  Lock,
+  Archive,
+  History,
+  UserCheck,
+  XCircle,
+  PackageOpen
 } from 'lucide-react';
 import {
   Expediente,
@@ -26,7 +31,9 @@ import {
   Personal,
   DynamicCatalog,
   InstitutionalConfig,
-  InformeTecnicoSerie
+  InformeTecnicoSerie,
+  EstadoCustodiaElemento,
+  SisPolUser
 } from '../../types/sgp';
 import { usePermissions } from '../../context/PermissionsContext';
 import { INFORME_TECNICO_SERIES, getInformeTecnicoSerie } from '../../utils/informeTecnicoHelper';
@@ -41,6 +48,11 @@ import {
   ConfigurableReportModal,
   ConfigurableReportField
 } from '../common/ConfigurableReportModal';
+import {
+  useViewModePagination,
+  ViewModeToolbar,
+  PaginationFooter
+} from '../common/ViewModePagination';
 import {
   FechaPericiaModal,
   DesignarInformePersonalModal,
@@ -58,6 +70,16 @@ import {
   SgpPaperSize,
   SgpOrientation
 } from '../../utils/sgpPdfGenerator';
+import {
+  summarizeGroupCustodia,
+  GroupCustodiaSummary
+} from '../../utils/custodiaHelper';
+import {
+  CustodiaColorLegend,
+  CustodiaAccionModal,
+  CustodiaHistorialModal,
+  CustodiaModalAction
+} from '../custodia/CustodiaModals';
 
 const INFORMES_COLUMNS: TableColumnDef[] = [
   { key: 'informeNro', label: 'N° Inf. Técnico', defaultVisible: true },
@@ -66,6 +88,7 @@ const INFORMES_COLUMNS: TableColumnDef[] = [
   { key: 'personal', label: 'Perito / Operadores', defaultVisible: true },
   { key: 'fechaPericia', label: 'Fecha Pericia', defaultVisible: true },
   { key: 'elementos', label: 'Elementos Peritados', defaultVisible: true },
+  { key: 'custodia', label: 'Custodia / Seguimiento', defaultVisible: true },
   { key: 'estado', label: 'Entrega / Semáforo', defaultVisible: true },
   { key: 'dependencia', label: 'Dependencia / Juzgado', defaultVisible: false },
   { key: 'elevacion', label: 'Datos de Elevación', defaultVisible: false }
@@ -82,6 +105,8 @@ const INFORMES_REPORT_FIELDS: ConfigurableReportField[] = [
   { key: 'operadores', label: 'Operadores', defaultVisible: true },
   { key: 'fechaPericia', label: 'Fecha de Pericia', defaultVisible: true },
   { key: 'elementos', label: 'Elementos Peritados', defaultVisible: true },
+  { key: 'custodiaEstado', label: 'Estado de Custodia', defaultVisible: true },
+  { key: 'custodiaResponsable', label: 'Custodio / Depósito', defaultVisible: true },
   { key: 'estadoEntrega', label: 'Estado de Entrega', defaultVisible: true },
   { key: 'semaforo', label: 'Semáforo de Plazo', defaultVisible: true },
   { key: 'dependencia', label: 'Dependencia Solicitante', defaultVisible: false },
@@ -119,6 +144,7 @@ interface InformeTecnicoRecord {
   nroNotaElevacion: string;
   deadlineKind: 'completed' | 'overdue' | 'upcoming' | 'ontime' | 'none';
   deadlineLabel: string;
+  custodia: GroupCustodiaSummary;
 }
 
 function parseCustomSafe(jsonStr?: string): ExpedienteCustomFields {
@@ -136,6 +162,7 @@ interface InformesTecnicosModuleProps {
   personalList: Personal[];
   catalogs: DynamicCatalog[];
   institutionalConfig: InstitutionalConfig;
+  currentUser?: SisPolUser;
   onRefresh: () => void;
   onNavigate?: (module: string) => void;
 }
@@ -146,6 +173,7 @@ export const InformesTecnicosModule: React.FC<InformesTecnicosModuleProps> = ({
   personalList = [],
   catalogs = [],
   institutionalConfig,
+  currentUser,
   onRefresh,
   onNavigate
 }) => {
@@ -157,6 +185,7 @@ export const InformesTecnicosModule: React.FC<InformesTecnicosModuleProps> = ({
   const [filterSerie, setFilterSerie] = useState<string>('');
   const [filterEntrega, setFilterEntrega] = useState<'ALL' | 'PENDIENTE' | 'ENTREGADO'>('ALL');
   const [filterSemaforo, setFilterSemaforo] = useState<'ALL' | 'VENCIDO' | 'PROXIMO'>('ALL');
+  const [filterCustodia, setFilterCustodia] = useState<string>('');
   const [filterAnio, setFilterAnio] = useState('');
   const [filterOperador, setFilterOperador] = useState('');
   const [showFilters, setShowFilters] = useState(true);
@@ -168,6 +197,13 @@ export const InformesTecnicosModule: React.FC<InformesTecnicosModuleProps> = ({
   const [elementoResultadosExp, setElementoResultadosExp] = useState<Expediente | null>(null);
   const [informeEntregadoExp, setInformeEntregadoExp] = useState<Expediente | null>(null);
   const [elevarExp, setElevarExp] = useState<Expediente | null>(null);
+
+  // Custody Tracking Modals
+  const [custodiaModal, setCustodiaModal] = useState<{
+    accion: CustodiaModalAction;
+    record: InformeTecnicoRecord;
+  } | null>(null);
+  const [historialModal, setHistorialModal] = useState<InformeTecnicoRecord | null>(null);
 
   // Report & PDF Preview Modals
   const [isReportOpen, setIsReportOpen] = useState(false);
@@ -213,8 +249,8 @@ export const InformesTecnicosModule: React.FC<InformesTecnicosModuleProps> = ({
   }, [contextMenu]);
 
   const openAccionesMenu = (clientX: number, clientY: number, record: InformeTecnicoRecord) => {
-    const menuWidth = 288;
-    const menuHeight = 390;
+    const menuWidth = 304;
+    const menuHeight = 560;
     const vw = typeof window !== 'undefined' ? window.innerWidth : 1200;
     const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
     const x = Math.max(8, Math.min(clientX, vw - menuWidth - 12));
@@ -317,7 +353,8 @@ export const InformesTecnicosModule: React.FC<InformesTecnicosModuleProps> = ({
         recibeAjeno: custom.personalRecibeAjeno || exp.personalRecibeAjeno || '',
         nroNotaElevacion: exp.nroNotaElevacion || '',
         deadlineKind: isEntregado ? 'completed' : dl.kind,
-        deadlineLabel: isEntregado ? 'Entregado' : dl.label
+        deadlineLabel: isEntregado ? 'Entregado' : dl.label,
+        custodia: summarizeGroupCustodia(linked, currentUser?.id)
       });
     }
 
@@ -356,7 +393,8 @@ export const InformesTecnicosModule: React.FC<InformesTecnicosModuleProps> = ({
         recibeAjeno: '',
         nroNotaElevacion: '',
         deadlineKind: isEntregado ? 'completed' : 'none',
-        deadlineLabel: isEntregado ? 'Entregado' : el.estadoPericia || 'Sin plazo'
+        deadlineLabel: isEntregado ? 'Entregado' : el.estadoPericia || 'Sin plazo',
+        custodia: summarizeGroupCustodia([el], currentUser?.id)
       });
     }
 
@@ -364,7 +402,7 @@ export const InformesTecnicosModule: React.FC<InformesTecnicosModuleProps> = ({
       if (a.isEntregado !== b.isEntregado) return a.isEntregado ? 1 : -1;
       return b.anio.localeCompare(a.anio) || b.informeNro.localeCompare(a.informeNro);
     });
-  }, [expedientes, elementosPeritados, diasParaInformeDefault, diasAlertaProximo]);
+  }, [expedientes, elementosPeritados, diasParaInformeDefault, diasAlertaProximo, currentUser?.id]);
 
   // Available options for filters
   const aniosOptions = useMemo(
@@ -388,6 +426,7 @@ export const InformesTecnicosModule: React.FC<InformesTecnicosModuleProps> = ({
       if (filterEntrega === 'ENTREGADO' && !r.isEntregado) return false;
       if (filterSemaforo === 'VENCIDO' && r.deadlineKind !== 'overdue') return false;
       if (filterSemaforo === 'PROXIMO' && r.deadlineKind !== 'upcoming') return false;
+      if (filterCustodia && r.custodia.estado !== filterCustodia) return false;
       if (filterAnio && r.anio !== filterAnio) return false;
       if (filterOperador && r.perito !== filterOperador && !r.operadores.includes(filterOperador)) return false;
 
@@ -403,7 +442,11 @@ export const InformesTecnicosModule: React.FC<InformesTecnicosModuleProps> = ({
           r.dependencia,
           r.juzgado,
           r.elementosResumen,
-          r.serieLabel
+          r.serieLabel,
+          r.custodia.meta.label,
+          ...r.custodia.holderNames,
+          ...r.custodia.pendingNames,
+          ...r.custodia.depositoLocations
         ]
           .filter(Boolean)
           .join(' ')
@@ -412,7 +455,22 @@ export const InformesTecnicosModule: React.FC<InformesTecnicosModuleProps> = ({
       }
       return true;
     });
-  }, [allInformes, filterSerie, filterEntrega, filterSemaforo, filterAnio, filterOperador, searchTerm]);
+  }, [allInformes, filterSerie, filterEntrega, filterSemaforo, filterCustodia, filterAnio, filterOperador, searchTerm]);
+
+  const custodiaCounts = useMemo(() => {
+    const map: Partial<Record<EstadoCustodiaElemento, number>> = {
+      EN_ESPERA_RECEPCION: 0,
+      EN_PODER_PERITO: 0,
+      TRANSFERIDO_PENDIENTE: 0,
+      EN_DEPOSITO: 0,
+      RECHAZADO: 0,
+      SIN_ASIGNAR: 0
+    };
+    for (const r of allInformes) {
+      map[r.custodia.estado] = (map[r.custodia.estado] || 0) + 1;
+    }
+    return map;
+  }, [allInformes]);
 
   const kpis = useMemo(() => {
     const total = allInformes.length;
@@ -422,22 +480,29 @@ export const InformesTecnicosModule: React.FC<InformesTecnicosModuleProps> = ({
     return { total, pendientes, alertas, entregados };
   }, [allInformes]);
 
+  const viewPager = useViewModePagination('informes_tecnicos', filteredInformes, {
+    defaultViewMode: 'tabla',
+    defaultPageSize: 20
+  });
+
   const activeFiltersCount = useMemo(() => {
     let c = 0;
     if (searchTerm.trim()) c++;
     if (filterSerie) c++;
     if (filterEntrega !== 'ALL') c++;
     if (filterSemaforo !== 'ALL') c++;
+    if (filterCustodia) c++;
     if (filterAnio) c++;
     if (filterOperador) c++;
     return c;
-  }, [searchTerm, filterSerie, filterEntrega, filterSemaforo, filterAnio, filterOperador]);
+  }, [searchTerm, filterSerie, filterEntrega, filterSemaforo, filterCustodia, filterAnio, filterOperador]);
 
   const clearFilters = () => {
     setSearchTerm('');
     setFilterSerie('');
     setFilterEntrega('ALL');
     setFilterSemaforo('ALL');
+    setFilterCustodia('');
     setFilterAnio('');
     setFilterOperador('');
   };
@@ -456,6 +521,13 @@ export const InformesTecnicosModule: React.FC<InformesTecnicosModuleProps> = ({
         operadores: r.operadores.join(', ') || '-',
         fechaPericia: r.fechaPericia || '-',
         elementos: r.elementosCount > 0 ? `${r.elementosCount} (${r.elementosResumen})` : '0',
+        custodiaEstado: r.custodia.meta.label,
+        custodiaResponsable:
+          r.custodia.depositoLocations.length > 0
+            ? `Depósito: ${r.custodia.depositoLocations.join(', ')}`
+            : r.custodia.pendingNames.length > 0
+            ? `Pend. aceptar: ${r.custodia.pendingNames.join(', ')}`
+            : r.custodia.holderNames.join(', ') || '-',
         estadoEntrega: r.estadoEntregaLabel,
         semaforo: r.deadlineLabel,
         dependencia: r.dependencia,
@@ -678,6 +750,48 @@ export const InformesTecnicosModule: React.FC<InformesTecnicosModuleProps> = ({
           </td>
         );
 
+      case 'custodia': {
+        const c = r.custodia;
+        return (
+          <td key={colKey} className="py-3 px-4 max-w-[230px]">
+            <div className="flex flex-col gap-1">
+              <span
+                className={`inline-flex items-center gap-1.5 w-fit px-2 py-0.5 rounded-md border text-[10px] font-bold ${c.meta.badgeClass}`}
+                title={c.meta.description}
+              >
+                <span className={`w-2 h-2 rounded-full shrink-0 ${c.meta.dotClass}`} />
+                <span>{c.meta.label}</span>
+              </span>
+              {c.pendingNames.length > 0 && (
+                <span className="text-[10px] text-amber-800 dark:text-amber-300 font-semibold truncate">
+                  Aguarda: {c.pendingNames.join(', ')}
+                </span>
+              )}
+              {c.pendingNames.length === 0 && c.holderNames.length > 0 && (
+                <span className="text-[10px] text-blue-700 dark:text-blue-300 font-medium truncate">
+                  Tiene: {c.holderNames.join(', ')}
+                </span>
+              )}
+              {c.depositoLocations.length > 0 && (
+                <span className="text-[10px] text-emerald-700 dark:text-emerald-300 font-medium truncate" title={c.depositoLocations.join(', ')}>
+                  {c.depositoLocations.join(', ')}
+                </span>
+              )}
+              {c.pendingForCurrentUser.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setCustodiaModal({ accion: 'ACEPTAR', record: r })}
+                  className="inline-flex items-center gap-1 w-fit mt-0.5 px-2 py-0.5 rounded bg-blue-600 hover:bg-blue-700 text-white text-[10px] font-bold shadow-xs"
+                >
+                  <CheckCircle2 className="w-3 h-3" />
+                  <span>Aceptar ({c.pendingForCurrentUser.length})</span>
+                </button>
+              )}
+            </div>
+          </td>
+        );
+      }
+
       case 'estado':
         return (
           <td key={colKey} className="py-3 px-4 whitespace-nowrap">
@@ -822,6 +936,13 @@ export const InformesTecnicosModule: React.FC<InformesTecnicosModuleProps> = ({
         </div>
       </div>
 
+      {/* Color Discrimination Legend for Custody Tracking */}
+      <CustodiaColorLegend
+        counts={custodiaCounts}
+        activeFilter={filterCustodia}
+        onSelectFilter={setFilterCustodia}
+      />
+
       {/* Filters & Column Config */}
       <div className="space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -948,19 +1069,30 @@ export const InformesTecnicosModule: React.FC<InformesTecnicosModuleProps> = ({
         )}
       </div>
 
-      {/* Main Table */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
-        {filteredInformes.length === 0 ? (
-          <div className="py-16 text-center space-y-2">
-            <FileCheck2 className="w-12 h-12 text-slate-300 dark:text-slate-700 mx-auto" />
-            <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-300">
-              No se encontraron Informes Técnicos
-            </h3>
-            <p className="text-xs text-slate-400 max-w-md mx-auto">
-              Los expedientes que requieran Informe Técnico o tengan un N° asignado aparecerán automáticamente aquí.
-            </p>
-          </div>
-        ) : (
+      {/* View Mode & Page Size Toolbar */}
+      <ViewModeToolbar
+        viewMode={viewPager.viewMode}
+        onChangeViewMode={viewPager.setViewMode}
+        pageSize={viewPager.pageSize}
+        onChangePageSize={viewPager.setPageSize}
+        totalItems={viewPager.totalItems}
+        startIndex={viewPager.startIndex}
+        endIndex={viewPager.endIndex}
+      />
+
+      {/* Main Content (Table / List / Grid / Compact) */}
+      {filteredInformes.length === 0 ? (
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs py-16 text-center space-y-2">
+          <FileCheck2 className="w-12 h-12 text-slate-300 dark:text-slate-700 mx-auto" />
+          <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-300">
+            No se encontraron Informes Técnicos
+          </h3>
+          <p className="text-xs text-slate-400 max-w-md mx-auto">
+            Los expedientes que requieran Informe Técnico o tengan un N° asignado aparecerán automáticamente aquí.
+          </p>
+        </div>
+      ) : viewPager.viewMode === 'tabla' ? (
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
@@ -974,21 +1106,15 @@ export const InformesTecnicosModule: React.FC<InformesTecnicosModuleProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 text-xs">
-                {filteredInformes.map((r) => (
+                {viewPager.paginatedItems.map((r) => (
                   <tr
                     key={r.key}
                     onContextMenu={(e) => {
-                      if (!r.expediente) return;
                       e.preventDefault();
                       openAccionesMenu(e.clientX, e.clientY, r);
                     }}
-                    className={`transition-colors ${
-                      r.deadlineKind === 'overdue' && !r.isEntregado
-                        ? 'bg-red-50/50 dark:bg-red-950/20 hover:bg-red-50 dark:hover:bg-red-950/35'
-                        : r.deadlineKind === 'upcoming' && !r.isEntregado
-                        ? 'bg-orange-50/50 dark:bg-orange-950/20 hover:bg-orange-50 dark:hover:bg-orange-950/35'
-                        : 'hover:bg-slate-50/80 dark:hover:bg-slate-800/40'
-                    }`}
+                    className={`transition-colors ${r.custodia.meta.borderLeftClass} ${r.custodia.meta.rowClass}`}
+                    title="Clic derecho para seguimiento de custodia y acciones del informe"
                   >
                     {colCfg.orderedVisibleColumns.map((col) => renderCell(col.key, r))}
 
@@ -1032,14 +1158,26 @@ export const InformesTecnicosModule: React.FC<InformesTecnicosModuleProps> = ({
                             </button>
                           </>
                         ) : (
-                          <button
-                            type="button"
-                            onClick={() => onNavigate?.('elementos')}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/50 rounded-lg"
-                          >
-                            <span>Ver Elemento</span>
-                            <ExternalLink className="w-3 h-3" />
-                          </button>
+                          <div className="flex items-center justify-end gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => onNavigate?.('elementos')}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/50 rounded-lg"
+                            >
+                              <span>Ver Elemento</span>
+                              <ExternalLink className="w-3 h-3" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                const rect = e.currentTarget.getBoundingClientRect();
+                                openAccionesMenu(rect.right - 280, rect.bottom + 4, r);
+                              }}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold text-slate-600 dark:text-slate-300 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 rounded-lg"
+                            >
+                              <MoreVertical className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
                         )}
                       </div>
                     </td>
@@ -1048,8 +1186,178 @@ export const InformesTecnicosModule: React.FC<InformesTecnicosModuleProps> = ({
               </tbody>
             </table>
           </div>
-        )}
-      </div>
+        </div>
+      ) : viewPager.viewMode === 'lista' ? (
+        <div className="space-y-2.5">
+          {viewPager.paginatedItems.map((r) => (
+            <div
+              key={r.key}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                openAccionesMenu(e.clientX, e.clientY, r);
+              }}
+              className={`bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 ${r.custodia.meta.borderLeftClass} p-4 shadow-xs transition-colors ${r.custodia.meta.rowClass}`}
+              title="Clic derecho para seguimiento de custodia y acciones"
+            >
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+                <div className="space-y-1.5 min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-mono font-black text-sm text-slate-900 dark:text-white">
+                      {r.hasAssignedNro ? `Inf. Téc. N° ${r.informeNro}` : 'Sin N° Asignado'}
+                    </span>
+                    <span className="text-xs font-mono text-slate-500">{r.causaLabel}</span>
+                    <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[10px] font-bold ${r.custodia.meta.badgeClass}`}>
+                      <span className={`w-1.5 h-1.5 rounded-full ${r.custodia.meta.dotClass}`} />
+                      {r.custodia.meta.label}
+                    </span>
+                    {r.isEntregado && (
+                      <span className="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300 text-[10px] font-bold">
+                        Entregado
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs font-semibold text-slate-700 dark:text-slate-200 truncate">
+                    {r.caratula || r.tipoRequerimiento || '—'}
+                  </p>
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-500">
+                    <span>Perito: <strong className="text-slate-700 dark:text-slate-300">{r.perito || (r.operadores.length > 0 ? r.operadores.join(', ') : 'Sin asignar')}</strong></span>
+                    <span>Elementos: <strong className="font-mono">{r.elementosCount}</strong></span>
+                    {r.fechaPericia && <span>Pericia: <strong className="font-mono">{r.fechaPericia}</strong></span>}
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {r.expediente && perms.canEdit && (
+                    <button
+                      type="button"
+                      onClick={() => setInformePersonalExp(r.expediente)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-bold text-indigo-700 dark:text-indigo-300 bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800 rounded-lg"
+                    >
+                      <UserCog className="w-3.5 h-3.5" />
+                      <span>{r.hasAssignedNro ? 'Editar N°' : 'Designar'}</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      const rect = e.currentTarget.getBoundingClientRect();
+                      openAccionesMenu(rect.right - 280, rect.bottom + 4, r);
+                    }}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 rounded-lg"
+                  >
+                    <MoreVertical className="w-3.5 h-3.5" />
+                    <span>Custodia / Acciones</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : viewPager.viewMode === 'cuadricula' ? (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5">
+          {viewPager.paginatedItems.map((r) => (
+            <div
+              key={r.key}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                openAccionesMenu(e.clientX, e.clientY, r);
+              }}
+              className={`bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 ${r.custodia.meta.borderLeftClass} p-4 shadow-xs flex flex-col justify-between gap-3 ${r.custodia.meta.rowClass}`}
+              title="Clic derecho para custodia y acciones"
+            >
+              <div className="space-y-2">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="font-mono font-black text-sm text-slate-900 dark:text-white truncate">
+                      {r.hasAssignedNro ? `IT N° ${r.informeNro}` : 'Sin N°'}
+                    </div>
+                    <div className="text-[11px] font-mono text-slate-500 truncate">{r.causaLabel}</div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      const rect = e.currentTarget.getBoundingClientRect();
+                      openAccionesMenu(rect.right - 280, rect.bottom + 4, r);
+                    }}
+                    className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300"
+                    title="Custodia y Acciones"
+                  >
+                    <MoreVertical className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+                <p className="text-xs font-semibold text-slate-700 dark:text-slate-200 line-clamp-2 min-h-[2rem]">
+                  {r.caratula || r.tipoRequerimiento || '—'}
+                </p>
+                <div className="text-[11px] text-slate-500 space-y-0.5">
+                  <div className="truncate">Perito: <strong className="text-slate-700 dark:text-slate-300">{r.perito || (r.operadores.length > 0 ? r.operadores.join(', ') : 'Sin asignar')}</strong></div>
+                  <div>Elementos: <strong className="font-mono">{r.elementosCount}</strong></div>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-1.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+                <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border text-[10px] font-bold ${r.custodia.meta.badgeClass}`}>
+                  <span className={`w-1.5 h-1.5 rounded-full ${r.custodia.meta.dotClass}`} />
+                  {r.custodia.meta.shortLabel}
+                </span>
+                <span className={`text-[10px] font-bold ${r.isEntregado ? 'text-emerald-600' : 'text-amber-600'}`}>
+                  {r.isEntregado ? 'Entregado' : r.deadlineLabel || 'Pendiente'}
+                </span>
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden divide-y divide-slate-100 dark:divide-slate-800">
+          {viewPager.paginatedItems.map((r) => (
+            <div
+              key={r.key}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                openAccionesMenu(e.clientX, e.clientY, r);
+              }}
+              className={`flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 px-3 py-2 text-xs ${r.custodia.meta.borderLeftClass} ${r.custodia.meta.rowClass}`}
+              title="Clic derecho para custodia y acciones"
+            >
+              <div className="flex items-center gap-2 min-w-0 flex-1">
+                <span className="font-mono font-bold text-slate-900 dark:text-white w-20 shrink-0 truncate">
+                  {r.hasAssignedNro ? `IT ${r.informeNro}` : 'S/N'}
+                </span>
+                <span className="font-mono text-[11px] text-slate-500 w-24 shrink-0 truncate">
+                  {r.causaLabel}
+                </span>
+                <span className="truncate text-slate-700 dark:text-slate-200">
+                  {r.caratula || r.tipoRequerimiento || '—'}
+                </span>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <span className={`px-1.5 py-0.5 rounded border text-[9px] font-bold ${r.custodia.meta.badgeClass}`}>
+                  {r.custodia.meta.shortLabel}
+                </span>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    openAccionesMenu(rect.right - 280, rect.bottom + 4, r);
+                  }}
+                  className="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500"
+                >
+                  <MoreVertical className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Pagination Footer */}
+      <PaginationFooter
+        currentPage={viewPager.currentPage}
+        totalPages={viewPager.totalPages}
+        totalItems={viewPager.totalItems}
+        startIndex={viewPager.startIndex}
+        endIndex={viewPager.endIndex}
+        pageSize={viewPager.pageSize}
+        onPageChange={viewPager.setCurrentPage}
+        onPageSizeChange={viewPager.setPageSize}
+      />
 
       {/* Action Modals linked to parent Expediente */}
       <DesignarInformePersonalModal
@@ -1178,137 +1486,292 @@ export const InformesTecnicosModule: React.FC<InformesTecnicosModuleProps> = ({
         chartSummary={reportChartSummary}
       />
 
-      {/* Context Menu */}
-      {contextMenu && contextMenu.record.expediente && (() => {
-        const exp = contextMenu.record.expediente!;
+      {/* Custody Modals */}
+      {custodiaModal && (
+        <CustodiaAccionModal
+          isOpen={true}
+          accion={custodiaModal.accion}
+          elementos={custodiaModal.record.linkedElementos}
+          expedienteId={custodiaModal.record.expediente?.id || null}
+          informeTecnicoNro={custodiaModal.record.hasAssignedNro ? custodiaModal.record.informeNro : ''}
+          titleContext={`${custodiaModal.record.hasAssignedNro ? `Inf. Téc. N° ${custodiaModal.record.informeNro}` : custodiaModal.record.causaLabel} — ${custodiaModal.record.causaLabel}`}
+          currentUserId={currentUser?.id}
+          onClose={() => setCustodiaModal(null)}
+          onSuccess={onRefresh}
+        />
+      )}
+
+      {historialModal && (
+        <CustodiaHistorialModal
+          isOpen={true}
+          title={`${historialModal.hasAssignedNro ? `Inf. Téc. N° ${historialModal.informeNro}` : historialModal.causaLabel} (${historialModal.elementosCount} elemento/s)`}
+          expedienteId={historialModal.expediente?.id}
+          elementoId={!historialModal.expediente ? historialModal.linkedElementos[0]?.id : undefined}
+          elementosMap={Object.fromEntries(
+            historialModal.linkedElementos.filter((e) => e.id).map((e) => [e.id!, e])
+          )}
+          onClose={() => setHistorialModal(null)}
+        />
+      )}
+
+      {/* Context Menu (Botón Derecho: Custodia de Elementos + Acciones del Informe) */}
+      {contextMenu && (() => {
         const rec = contextMenu.record;
-        const custom = parseCustomSafe(exp.customFieldsJson);
+        const exp = rec.expediente;
+        const custom = exp ? parseCustomSafe(exp.customFieldsJson) : {};
         const hasFechaRecepcion = Boolean(
           (custom.fechaRecepcionElementos && String(custom.fechaRecepcionElementos).trim()) ||
           (custom.fechaRetiroElementos && String(custom.fechaRetiroElementos).trim())
         );
+        const canAcceptOrReject =
+          rec.linkedElementos.length > 0 &&
+          (rec.custodia.pendingForCurrentUser.length > 0 ||
+            (rec.custodia.hasPending &&
+              (currentUser?.rol === 'superusuario' ||
+                currentUser?.rol === 'Administrador' ||
+                currentUser?.rol === 'Jefe de Turno')));
+        const hasInDeposito = rec.custodia.byEstado.EN_DEPOSITO > 0;
 
         return (
           <div
             ref={contextMenuRef}
             style={{ left: `${contextMenu.x}px`, top: `${contextMenu.y}px` }}
-            className="fixed z-60 w-72 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl py-1.5 text-xs select-none"
+            className="fixed z-60 w-[304px] rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl py-1.5 text-xs select-none"
           >
             <div className="px-3 py-2 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
               <div className="min-w-0">
                 <p className="font-bold font-mono text-slate-900 dark:text-white truncate">
                   {rec.hasAssignedNro ? `Inf. Téc. N° ${rec.informeNro}` : rec.causaLabel}
                 </p>
-                <p className="text-[10px] text-slate-500 truncate">{rec.causaLabel}</p>
+                <div className="flex items-center gap-1.5 mt-0.5">
+                  <span className={`w-2 h-2 rounded-full ${rec.custodia.meta.dotClass}`} />
+                  <p className="text-[10px] font-semibold text-slate-500 truncate">{rec.custodia.meta.label}</p>
+                </div>
               </div>
               <button type="button" onClick={() => setContextMenu(null)} className="p-1 text-slate-400 hover:text-slate-600">
                 <X className="w-3.5 h-3.5" />
               </button>
             </div>
 
-            <div className="py-1">
-              {perms.canEdit && (
+            {/* Sección: Seguimiento / Custodia de Elementos Secuestrados */}
+            <div className="py-1 border-b border-slate-100 dark:border-slate-800">
+              <div className="px-3 pt-1 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                Seguimiento de Elementos ({rec.elementosCount})
+              </div>
+
+              {canAcceptOrReject && (
                 <>
                   <button
                     type="button"
                     onClick={() => {
                       setContextMenu(null);
-                      setInformePersonalExp(exp);
+                      setCustodiaModal({ accion: 'ACEPTAR', record: rec });
                     }}
-                    className="w-full px-3 py-2 flex items-center gap-2.5 text-left text-slate-700 dark:text-slate-200 hover:bg-indigo-50 dark:hover:bg-slate-800"
+                    className="w-full px-3 py-2 flex items-center gap-2.5 text-left font-semibold text-blue-700 dark:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950/40"
                   >
-                    <UserCog className="w-4 h-4 text-indigo-600 shrink-0" />
-                    <span>Designar N° Informe Técnico</span>
+                    <CheckCircle2 className="w-4 h-4 text-blue-600 shrink-0" />
+                    <span>Aceptar Recepción de Elementos</span>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => {
                       setContextMenu(null);
-                      setFechaPericiaExp(exp);
+                      setCustodiaModal({ accion: 'RECHAZAR', record: rec });
                     }}
-                    className="w-full px-3 py-2 flex items-center gap-2.5 text-left text-slate-700 dark:text-slate-200 hover:bg-blue-50 dark:hover:bg-slate-800"
+                    className="w-full px-3 py-2 flex items-center gap-2.5 text-left text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/40"
                   >
-                    <Calendar className="w-4 h-4 text-blue-600 shrink-0" />
-                    <span>Fecha de Pericia</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    disabled={!hasFechaRecepcion}
-                    onClick={() => {
-                      if (!hasFechaRecepcion) return;
-                      setContextMenu(null);
-                      setElementosExp(exp);
-                    }}
-                    className={`w-full px-3 py-2 flex items-center gap-2.5 text-left ${
-                      hasFechaRecepcion
-                        ? 'text-slate-700 dark:text-slate-200 hover:bg-cyan-50 dark:hover:bg-slate-800'
-                        : 'text-slate-400 cursor-not-allowed'
-                    }`}
-                  >
-                    {hasFechaRecepcion ? <Cpu className="w-4 h-4 text-cyan-600 shrink-0" /> : <Lock className="w-4 h-4 shrink-0" />}
-                    <span>Agregar / Ver Elementos ({rec.elementosCount})</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    disabled={!hasFechaRecepcion}
-                    onClick={() => {
-                      if (!hasFechaRecepcion) return;
-                      setContextMenu(null);
-                      setElementoResultadosExp(exp);
-                    }}
-                    className={`w-full px-3 py-2 flex items-center gap-2.5 text-left ${
-                      hasFechaRecepcion
-                        ? 'text-slate-700 dark:text-slate-200 hover:bg-emerald-50 dark:hover:bg-slate-800'
-                        : 'text-slate-400 cursor-not-allowed'
-                    }`}
-                  >
-                    {hasFechaRecepcion ? <ClipboardCheck className="w-4 h-4 text-emerald-600 shrink-0" /> : <Lock className="w-4 h-4 shrink-0" />}
-                    <span>Cargar Resultados por Elemento</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setContextMenu(null);
-                      setInformeEntregadoExp(exp);
-                    }}
-                    className="w-full px-3 py-2 flex items-center gap-2.5 text-left text-slate-700 dark:text-slate-200 hover:bg-emerald-50 dark:hover:bg-slate-800"
-                  >
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                    <span>{rec.isEntregado ? 'Informe Entregado ✓' : 'Marcar Informe Entregado'}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setContextMenu(null);
-                      setElevarExp(exp);
-                    }}
-                    className="w-full px-3 py-2 flex items-center gap-2.5 text-left text-slate-700 dark:text-slate-200 hover:bg-emerald-50 dark:hover:bg-slate-800"
-                  >
-                    <Send className="w-4 h-4 text-emerald-600 shrink-0" />
-                    <span>Elevar Informe y Recibo</span>
+                    <XCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                    <span>Rechazar Recepción</span>
                   </button>
                 </>
               )}
 
-              {perms.canExport && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setContextMenu(null);
-                    setReciboPdfTarget(exp);
-                  }}
-                  className="w-full px-3 py-2 flex items-center gap-2.5 text-left text-slate-700 dark:text-slate-200 hover:bg-blue-50 dark:hover:bg-slate-800"
-                >
-                  <Printer className="w-4 h-4 text-blue-600 shrink-0" />
-                  <span>Recibo de Entrega / PDF Caso</span>
-                </button>
+              {!perms.readOnly && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setContextMenu(null);
+                      setCustodiaModal({ accion: 'DESIGNACION', record: rec });
+                    }}
+                    className="w-full px-3 py-2 flex items-center gap-2.5 text-left text-amber-800 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/40"
+                  >
+                    <UserCheck className="w-4 h-4 text-amber-600 shrink-0" />
+                    <span>Designar / Enviar para Aceptación</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={rec.elementosCount === 0}
+                    onClick={() => {
+                      if (rec.elementosCount === 0) return;
+                      setContextMenu(null);
+                      setCustodiaModal({ accion: 'TRANSFERIR', record: rec });
+                    }}
+                    className={`w-full px-3 py-2 flex items-center gap-2.5 text-left ${
+                      rec.elementosCount > 0
+                        ? 'text-violet-800 dark:text-violet-300 hover:bg-violet-50 dark:hover:bg-violet-950/40'
+                        : 'text-slate-400 cursor-not-allowed'
+                    }`}
+                  >
+                    <Send className="w-4 h-4 text-violet-600 shrink-0" />
+                    <span>Enviar Elementos a Otro Usuario</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={rec.elementosCount === 0}
+                    onClick={() => {
+                      if (rec.elementosCount === 0) return;
+                      setContextMenu(null);
+                      setCustodiaModal({ accion: 'DEPOSITO', record: rec });
+                    }}
+                    className={`w-full px-3 py-2 flex items-center gap-2.5 text-left ${
+                      rec.elementosCount > 0
+                        ? 'text-emerald-800 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/40'
+                        : 'text-slate-400 cursor-not-allowed'
+                    }`}
+                  >
+                    <Archive className="w-4 h-4 text-emerald-600 shrink-0" />
+                    <span>Guardar en Depósito de Secuestro</span>
+                  </button>
+
+                  {hasInDeposito && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setContextMenu(null);
+                        setCustodiaModal({ accion: 'RETIRAR_DEPOSITO', record: rec });
+                      }}
+                      className="w-full px-3 py-2 flex items-center gap-2.5 text-left text-cyan-800 dark:text-cyan-300 hover:bg-cyan-50 dark:hover:bg-cyan-950/40"
+                    >
+                      <PackageOpen className="w-4 h-4 text-cyan-600 shrink-0" />
+                      <span>Retirar de Depósito de Secuestro</span>
+                    </button>
+                  )}
+                </>
               )}
+
+              <button
+                type="button"
+                onClick={() => {
+                  setContextMenu(null);
+                  setHistorialModal(rec);
+                }}
+                className="w-full px-3 py-2 flex items-center gap-2.5 text-left text-slate-700 dark:text-slate-200 hover:bg-indigo-50 dark:hover:bg-slate-800"
+              >
+                <History className="w-4 h-4 text-indigo-600 shrink-0" />
+                <span>Ver Historial de Custodia</span>
+              </button>
             </div>
+
+            {/* Sección: Acciones del Informe Técnico */}
+            {exp && (
+              <div className="py-1">
+                {perms.canEdit && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setContextMenu(null);
+                        setInformePersonalExp(exp);
+                      }}
+                      className="w-full px-3 py-2 flex items-center gap-2.5 text-left text-slate-700 dark:text-slate-200 hover:bg-indigo-50 dark:hover:bg-slate-800"
+                    >
+                      <UserCog className="w-4 h-4 text-indigo-600 shrink-0" />
+                      <span>Designar N° Informe Técnico</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setContextMenu(null);
+                        setFechaPericiaExp(exp);
+                      }}
+                      className="w-full px-3 py-2 flex items-center gap-2.5 text-left text-slate-700 dark:text-slate-200 hover:bg-blue-50 dark:hover:bg-slate-800"
+                    >
+                      <Calendar className="w-4 h-4 text-blue-600 shrink-0" />
+                      <span>Fecha de Pericia</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={!hasFechaRecepcion}
+                      onClick={() => {
+                        if (!hasFechaRecepcion) return;
+                        setContextMenu(null);
+                        setElementosExp(exp);
+                      }}
+                      className={`w-full px-3 py-2 flex items-center gap-2.5 text-left ${
+                        hasFechaRecepcion
+                          ? 'text-slate-700 dark:text-slate-200 hover:bg-cyan-50 dark:hover:bg-slate-800'
+                          : 'text-slate-400 cursor-not-allowed'
+                      }`}
+                    >
+                      {hasFechaRecepcion ? <Cpu className="w-4 h-4 text-cyan-600 shrink-0" /> : <Lock className="w-4 h-4 shrink-0" />}
+                      <span>Agregar / Ver Elementos ({rec.elementosCount})</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={!hasFechaRecepcion}
+                      onClick={() => {
+                        if (!hasFechaRecepcion) return;
+                        setContextMenu(null);
+                        setElementoResultadosExp(exp);
+                      }}
+                      className={`w-full px-3 py-2 flex items-center gap-2.5 text-left ${
+                        hasFechaRecepcion
+                          ? 'text-slate-700 dark:text-slate-200 hover:bg-emerald-50 dark:hover:bg-slate-800'
+                          : 'text-slate-400 cursor-not-allowed'
+                      }`}
+                    >
+                      {hasFechaRecepcion ? <ClipboardCheck className="w-4 h-4 text-emerald-600 shrink-0" /> : <Lock className="w-4 h-4 shrink-0" />}
+                      <span>Cargar Resultados por Elemento</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setContextMenu(null);
+                        setInformeEntregadoExp(exp);
+                      }}
+                      className="w-full px-3 py-2 flex items-center gap-2.5 text-left text-slate-700 dark:text-slate-200 hover:bg-emerald-50 dark:hover:bg-slate-800"
+                    >
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                      <span>{rec.isEntregado ? 'Informe Entregado ✓' : 'Marcar Informe Entregado'}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setContextMenu(null);
+                        setElevarExp(exp);
+                      }}
+                      className="w-full px-3 py-2 flex items-center gap-2.5 text-left text-slate-700 dark:text-slate-200 hover:bg-emerald-50 dark:hover:bg-slate-800"
+                    >
+                      <Send className="w-4 h-4 text-emerald-600 shrink-0" />
+                      <span>Elevar Informe y Recibo</span>
+                    </button>
+                  </>
+                )}
+
+                {perms.canExport && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setContextMenu(null);
+                      setReciboPdfTarget(exp);
+                    }}
+                    className="w-full px-3 py-2 flex items-center gap-2.5 text-left text-slate-700 dark:text-slate-200 hover:bg-blue-50 dark:hover:bg-slate-800"
+                  >
+                    <Printer className="w-4 h-4 text-blue-600 shrink-0" />
+                    <span>Recibo de Entrega / PDF Caso</span>
+                  </button>
+                )}
+              </div>
+            )}
           </div>
         );
       })()}

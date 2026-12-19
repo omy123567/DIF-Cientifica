@@ -33,6 +33,11 @@ import { AsignarFolioModal } from './AsignarFolioModal';
 import { DetalleFolioModal } from './DetalleFolioModal';
 import { SeriesManagerModal } from './SeriesManagerModal';
 import { LibroFoliosModal } from './LibroFoliosModal';
+import {
+  useViewModePagination,
+  ViewModeToolbar,
+  PaginationFooter
+} from '../common/ViewModePagination';
 import { ReiniciarSerieModal } from './ReiniciarSerieModal';
 import { usePermissions } from '../../context/PermissionsContext';
 
@@ -230,6 +235,20 @@ export const NumerarioModule: React.FC<NumerarioModuleProps> = ({
     }
     return totalLimit + 1;
   }, [occupiedNumbersSet, totalLimit]);
+
+  const folioNumbersList = useMemo(() => {
+    const arr: number[] = [];
+    for (let i = 1; i <= totalLimit; i++) {
+      if (activeFiltersCount > 0 && !matchingNumbersSet.has(i)) continue;
+      arr.push(i);
+    }
+    return arr;
+  }, [totalLimit, activeFiltersCount, matchingNumbersSet]);
+
+  const viewPager = useViewModePagination('numerario', folioNumbersList, {
+    defaultViewMode: 'cuadricula',
+    defaultPageSize: 100
+  });
 
   // Global mouseup listener for drag-to-select
   useEffect(() => {
@@ -793,16 +812,30 @@ export const NumerarioModule: React.FC<NumerarioModuleProps> = ({
           </div>
         </div>
 
-        {/* Responsive Folios Grid (adapts columns automatically on phones/tablets) */}
+        {/* View Mode & Pagination Toolbar */}
+        <div className="pb-3">
+          <ViewModeToolbar
+            viewMode={viewPager.viewMode}
+            onChangeViewMode={viewPager.setViewMode}
+            pageSize={viewPager.pageSize}
+            onChangePageSize={viewPager.setPageSize}
+            totalItems={viewPager.totalItems}
+            startIndex={viewPager.startIndex}
+            endIndex={viewPager.endIndex}
+            compact
+          />
+        </div>
+
+        {/* Responsive Folios Content (Cuadrícula / Tabla / Lista / Compacta) */}
         <div className="pb-4 w-full">
+          {viewPager.viewMode === 'cuadricula' ? (
           <div className="w-full">
             {/* Continuous Cells Grid */}
             <div
               className="numerario-grid"
               style={{ '--num-cols': String(numColumns) } as React.CSSProperties}
             >
-              {Array.from({ length: totalLimit }, (_, idx) => {
-                const num = idx + 1;
+              {viewPager.paginatedItems.map((num) => {
                 const isOccupied = occupiedMap.has(num);
                 const fol = isOccupied ? occupiedMap.get(num)! : null;
                 const isInSelectedRange = selectedRange && num >= selectedRange.start && num <= selectedRange.end;
@@ -849,6 +882,104 @@ export const NumerarioModule: React.FC<NumerarioModuleProps> = ({
               })}
             </div>
           </div>
+          ) : viewPager.viewMode === 'tabla' ? (
+            <div className="overflow-x-auto border border-slate-200 dark:border-slate-800 rounded-xl">
+              <table className="w-full text-left text-xs border-collapse">
+                <thead className="bg-slate-50 dark:bg-slate-800/70 text-[10px] font-bold uppercase text-slate-500 border-b border-slate-200 dark:border-slate-800">
+                  <tr>
+                    <th className="py-2.5 px-3">Folio N°</th>
+                    <th className="py-2.5 px-3">Estado</th>
+                    <th className="py-2.5 px-3">Tipo Doc.</th>
+                    <th className="py-2.5 px-3">Carátula / Asunto</th>
+                    <th className="py-2.5 px-3">Destinatario</th>
+                    <th className="py-2.5 px-3">Fecha</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {viewPager.paginatedItems.map((num) => {
+                    const fol = occupiedMap.get(num) || null;
+                    return (
+                      <tr
+                        key={num}
+                        onClick={(e) => handleCellClick(num, e)}
+                        className="hover:bg-slate-50 dark:hover:bg-slate-800/40 cursor-pointer"
+                      >
+                        <td className="py-2 px-3 font-mono font-bold text-slate-900 dark:text-white">{num}</td>
+                        <td className="py-2 px-3">
+                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${fol ? 'bg-red-100 text-red-700 dark:bg-red-950/60 dark:text-red-300' : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'}`}>
+                            {fol ? 'Ocupado' : 'Disponible'}
+                          </span>
+                        </td>
+                        <td className="py-2 px-3 text-slate-600 dark:text-slate-300">{fol?.tipoDocumento || '—'}</td>
+                        <td className="py-2 px-3 text-slate-800 dark:text-slate-200 truncate max-w-xs">{fol ? `${fol.caratula || ''} ${fol.asunto || ''}`.trim() : '—'}</td>
+                        <td className="py-2 px-3 text-slate-600 dark:text-slate-300">{fol?.destinatario || '—'}</td>
+                        <td className="py-2 px-3 font-mono text-[11px] text-slate-500">{fol?.fecha || '—'}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          ) : viewPager.viewMode === 'lista' ? (
+            <div className="border border-slate-200 dark:border-slate-800 rounded-xl divide-y divide-slate-100 dark:divide-slate-800">
+              {viewPager.paginatedItems.map((num) => {
+                const fol = occupiedMap.get(num) || null;
+                return (
+                  <div
+                    key={num}
+                    onClick={(e) => handleCellClick(num, e)}
+                    className="p-3 hover:bg-slate-50 dark:hover:bg-slate-800/40 cursor-pointer flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 text-xs"
+                  >
+                    <div className="flex items-center gap-3 min-w-0 flex-1">
+                      <span className="font-mono font-black text-sm w-14 shrink-0 text-slate-900 dark:text-white">#{num}</span>
+                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold shrink-0 ${fol ? 'bg-red-100 text-red-700 dark:bg-red-950/60 dark:text-red-300' : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'}`}>
+                        {fol ? 'Ocupado' : 'Libre'}
+                      </span>
+                      <span className="truncate text-slate-700 dark:text-slate-200 font-medium">
+                        {fol ? `${fol.caratula || ''} ${fol.asunto ? `— ${fol.asunto}` : ''}` : 'Disponible para asignar'}
+                      </span>
+                    </div>
+                    <span className="font-mono text-[11px] text-slate-500 shrink-0">{fol?.fecha || ''}</span>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="border border-slate-200 dark:border-slate-800 rounded-xl divide-y divide-slate-100 dark:divide-slate-800">
+              {viewPager.paginatedItems.map((num) => {
+                const fol = occupiedMap.get(num) || null;
+                return (
+                  <div
+                    key={num}
+                    onClick={(e) => handleCellClick(num, e)}
+                    className="px-3 py-1.5 hover:bg-slate-50 dark:hover:bg-slate-800/40 cursor-pointer flex items-center justify-between gap-2 text-[11px]"
+                  >
+                    <div className="flex items-center gap-2 min-w-0 flex-1">
+                      <span className="font-mono font-bold w-12 shrink-0 text-slate-900 dark:text-white">#{num}</span>
+                      <span className={`w-2 h-2 rounded-full shrink-0 ${fol ? 'bg-red-500' : 'bg-emerald-500'}`} />
+                      <span className="truncate text-slate-600 dark:text-slate-300">
+                        {fol ? fol.caratula || fol.asunto || fol.tipoDocumento : 'Disponible'}
+                      </span>
+                    </div>
+                    <span className="font-mono text-[10px] text-slate-400 shrink-0">{fol?.fecha || ''}</span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        <div className="pb-3">
+          <PaginationFooter
+            currentPage={viewPager.currentPage}
+            totalPages={viewPager.totalPages}
+            totalItems={viewPager.totalItems}
+            startIndex={viewPager.startIndex}
+            endIndex={viewPager.endIndex}
+            pageSize={viewPager.pageSize}
+            onPageChange={viewPager.setCurrentPage}
+            onPageSizeChange={viewPager.setPageSize}
+          />
         </div>
 
         {/* Dynamic Expand Button */}

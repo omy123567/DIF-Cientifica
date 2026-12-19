@@ -1,6 +1,4 @@
 import React, { useEffect, useState, useRef } from 'react';
-import * as pdfjsLib from 'pdfjs-dist';
-import pdfjsWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import {
   X,
   Download,
@@ -13,8 +11,7 @@ import {
   AlertCircle
 } from 'lucide-react';
 import { saveAs } from 'file-saver';
-
-pdfjsLib.GlobalWorkerOptions.workerSrc = pdfjsWorkerUrl;
+import { renderPdfBlobToPages, RenderedPdfPage } from '../../utils/pdfCanvasRenderer';
 
 export type SgpPaperSize = 'a4' | 'legal' | 'letter';
 export type SgpOrientation = 'portrait' | 'landscape';
@@ -47,10 +44,12 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({
   orientation = 'portrait',
   onChangeFormat
 }) => {
-  const [renderedPages, setRenderedPages] = useState<RenderedPage[]>([]);
+  const [renderedPages, setRenderedPages] = useState<RenderedPdfPage[]>([]);
   const [zoomLevel, setZoomLevel] = useState<number>(100);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [useNativeFallback, setUseNativeFallback] = useState(false);
+  const [blobUrl, setBlobUrl] = useState<string | null>(null);
 
   const [currentSize, setCurrentSize] = useState<SgpPaperSize>(paperSize);
   const [currentOrientation, setCurrentOrientation] = useState<SgpOrientation>(orientation);
@@ -66,86 +65,49 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({
 
   useEffect(() => {
     if (!isOpen || !pdfBlob) {
+      setBlobUrl(null);
+      return;
+    }
+    const url = URL.createObjectURL(pdfBlob);
+    setBlobUrl(url);
+    return () => {
+      URL.revokeObjectURL(url);
+    };
+  }, [isOpen, pdfBlob]);
+
+  useEffect(() => {
+    if (!isOpen || !pdfBlob) {
       setRenderedPages([]);
       setLoadError(null);
       setIsLoading(false);
+      setUseNativeFallback(false);
       return;
     }
 
     let cancelled = false;
-    let loadingTask: ReturnType<typeof pdfjsLib.getDocument> | null = null;
+    setIsLoading(true);
+    setLoadError(null);
+    setUseNativeFallback(false);
 
-    const renderPdfPages = async () => {
-      setIsLoading(true);
-      setLoadError(null);
-      try {
-        const buffer = await pdfBlob.arrayBuffer();
+    renderPdfBlobToPages(pdfBlob, {
+      scale: 1.8,
+      shouldCancel: () => cancelled
+    })
+      .then((pages) => {
         if (cancelled) return;
-        const data = new Uint8Array(buffer);
-        loadingTask = pdfjsLib.getDocument({ data });
-        const pdfDoc = await loadingTask.promise;
-        if (cancelled) {
-          await loadingTask.destroy().catch(() => {});
-          return;
-        }
-
-        const pages: RenderedPage[] = [];
-        const renderScale = 2.0;
-
-        for (let pageNum = 1; pageNum <= pdfDoc.numPages; pageNum++) {
-          if (cancelled) break;
-          const page = await pdfDoc.getPage(pageNum);
-          const baseViewport = page.getViewport({ scale: 1 });
-          const viewport = page.getViewport({ scale: renderScale });
-
-          const canvas = document.createElement('canvas');
-          canvas.width = Math.floor(viewport.width);
-          canvas.height = Math.floor(viewport.height);
-
-          const ctx = canvas.getContext('2d');
-          if (ctx) {
-            ctx.fillStyle = '#ffffff';
-            ctx.fillRect(0, 0, canvas.width, canvas.height);
-          }
-
-          await page.render({
-            canvas,
-            viewport
-          }).promise;
-
-          if (cancelled) break;
-          pages.push({
-            pageNum,
-            dataUrl: canvas.toDataURL('image/png'),
-            baseWidth: baseViewport.width,
-            baseHeight: baseViewport.height
-          });
-        }
-
-        await pdfDoc.cleanup();
-        await loadingTask.destroy().catch(() => {});
-
-        if (!cancelled) {
-          setRenderedPages(pages);
-          setIsLoading(false);
-        }
-      } catch (err: any) {
-        if (!cancelled) {
-          console.error('PDF.js preview render error:', err);
-          setLoadError(err?.message || 'No se pudo renderizar la vista preliminar del PDF.');
-          setRenderedPages([]);
-          setIsLoading(false);
-        }
-      }
-    };
-
-    renderPdfPages();
+        setRenderedPages(pages);
+        setIsLoading(false);
+      })
+      .catch((err: any) => {
+        if (cancelled) return;
+        console.error('PDF preview render error:', err);
+        setLoadError(err?.message || 'No se pudo renderizar la vista preliminar del PDF.');
+        setRenderedPages([]);
+        setIsLoading(false);
+      });
 
     return () => {
       cancelled = true;
-      if (loadingTask) {
-        loadingTask.destroy().catch(() => {});
-      }
     };
   }, [isOpen, pdfBlob]);
 
@@ -264,7 +226,7 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-xs p-2 sm:p-4 animate-in fade-in duration-150">
+    <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/80 backdrop-blur-xs p-2 sm:p-4 animate-in fade-in duration-150">
       <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-6xl h-[94vh] flex flex-col shadow-2xl overflow-hidden">
         {/* Top Control Bar */}
         <div className="flex flex-wrap items-center justify-between px-5 py-3 bg-slate-950 border-b border-slate-800 text-white shrink-0 gap-3">
@@ -430,16 +392,40 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({
               <div className="w-8 h-8 border-3 border-blue-500 border-t-transparent rounded-full animate-spin" />
               <span>Renderizando vista preliminar del documento PDF...</span>
             </div>
+          ) : useNativeFallback && blobUrl ? (
+            <div className="w-full h-full min-h-[70vh] bg-white rounded-xl overflow-hidden shadow-2xl">
+              <object
+                data={`${blobUrl}#toolbar=1&view=FitH`}
+                type="application/pdf"
+                className="w-full h-full min-h-[70vh]"
+              >
+                <iframe
+                  src={`${blobUrl}#toolbar=1&view=FitH`}
+                  title={title}
+                  className="w-full h-full min-h-[70vh] border-0"
+                />
+              </object>
+            </div>
           ) : loadError ? (
             <div className="h-full flex flex-col items-center justify-center p-6 text-center space-y-4">
               <AlertCircle className="w-12 h-12 text-amber-400" />
               <div className="max-w-md">
                 <h4 className="text-base font-bold text-white mb-1">
-                  No se pudo mostrar la vista preliminar en pantalla
+                  No se pudo renderizar la vista preliminar en canvas
                 </h4>
                 <p className="text-xs text-slate-300">{loadError}</p>
               </div>
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center justify-center gap-3">
+                {blobUrl && (
+                  <button
+                    type="button"
+                    onClick={() => setUseNativeFallback(true)}
+                    className="flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-xl shadow-md"
+                  >
+                    <FileText className="w-4 h-4" />
+                    <span>Abrir Visor Nativo</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={handleOpenNewTab}

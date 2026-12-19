@@ -27,7 +27,8 @@ import {
   EstadoElementoPericia,
   DynamicCatalog,
   Personal,
-  InformeTecnicoSerie
+  InformeTecnicoSerie,
+  DirectoryUser
 } from '../../types/sgp';
 import { sgpManager } from '../../db/dexieDb';
 import {
@@ -42,6 +43,7 @@ import {
   splitLegacyColorEstado,
   formatColorEstadoDisplay
 } from '../../utils/elementoFieldProfile';
+import { matchDirectoryUserByPersonalName } from '../../utils/custodiaHelper';
 
 function parseCustomFields(jsonStr?: string): ExpedienteCustomFields {
   if (!jsonStr) return {};
@@ -545,6 +547,10 @@ export const DesignarInformePersonalModal: React.FC<DesignarInformePersonalModal
   const [serie, setSerie] = useState<InformeTecnicoSerie>('ESCALAMIENTO');
   const [informeNro, setInformeNro] = useState('');
   const [personalDiligenciamiento, setPersonalDiligenciamiento] = useState('');
+  const [directoryUsers, setDirectoryUsers] = useState<DirectoryUser[]>([]);
+  const [targetUserId, setTargetUserId] = useState<string>('');
+  const [targetUserManuallyChanged, setTargetUserManuallyChanged] = useState(false);
+  const [notifyAndMarkPending, setNotifyAndMarkPending] = useState(true);
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -555,11 +561,33 @@ export const DesignarInformePersonalModal: React.FC<DesignarInformePersonalModal
       custom.informeTecnicoSerie || getInformeTecnicoSerie(expediente.tipoRequerimiento) || 'ESCALAMIENTO';
     setSerie(detectedSerie);
     setInformeNro(custom.informeTecnicoNro || '');
-    setPersonalDiligenciamiento(
-      custom.personalDiligenciamiento || custom.personalACargo || expediente.personalAsignado || ''
-    );
+    const initialPersonal =
+      custom.personalDiligenciamiento || custom.personalACargo || expediente.personalAsignado || '';
+    setPersonalDiligenciamiento(initialPersonal);
+    setTargetUserId('');
+    setTargetUserManuallyChanged(false);
+    setNotifyAndMarkPending(true);
     setErrorMsg(null);
+
+    let active = true;
+    sgpManager.getUsersDirectory().then((users) => {
+      if (!active) return;
+      setDirectoryUsers(users);
+      if (initialPersonal) {
+        const matched = matchDirectoryUserByPersonalName(initialPersonal, users);
+        if (matched) setTargetUserId(String(matched.id));
+      }
+    });
+    return () => {
+      active = false;
+    };
   }, [expediente]);
+
+  useEffect(() => {
+    if (targetUserManuallyChanged || !personalDiligenciamiento || directoryUsers.length === 0) return;
+    const matched = matchDirectoryUserByPersonalName(personalDiligenciamiento, directoryUsers);
+    setTargetUserId(matched ? String(matched.id) : '');
+  }, [personalDiligenciamiento, directoryUsers, targetUserManuallyChanged]);
 
   if (!expediente) return null;
 
@@ -608,17 +636,56 @@ export const DesignarInformePersonalModal: React.FC<DesignarInformePersonalModal
         customFieldsJson: JSON.stringify(custom)
       });
 
+      const fullInformeNro = `${informeNro.trim()}/${expediente.anio}`;
+      const linked = expediente.id
+        ? elementosVinculados.filter((el) => el.expedienteId === expediente.id)
+        : [];
+      const linkedIds: number[] = [];
+
       if (expediente.id) {
-        const linked = elementosVinculados.filter((el) => el.expedienteId === expediente.id);
         for (const el of linked) {
           if (el.id) {
+            linkedIds.push(el.id);
             await sgpManager.saveElemento({
               ...el,
-              informeTecnicoNro: `${informeNro.trim()}/${expediente.anio}`,
+              informeTecnicoNro: fullInformeNro,
               personalDiligenciamiento: personalDiligenciamiento.trim(),
               updatedAt: new Date().toISOString()
             });
           }
+        }
+      }
+
+      if (notifyAndMarkPending && targetUserId) {
+        const targetUser = directoryUsers.find((u) => String(u.id) === String(targetUserId));
+        try {
+          if (linkedIds.length > 0) {
+            await sgpManager.executeCustodiaAccion({
+              accion: 'DESIGNACION',
+              elementoIds: linkedIds,
+              expedienteId: expediente.id,
+              informeTecnicoNro: fullInformeNro,
+              targetUserId: Number(targetUserId),
+              targetUserLabel: targetUser?.nombreApellido || personalDiligenciamiento.trim(),
+              observaciones: `Designado para confeccionar Informe Técnico N° ${fullInformeNro} (Expte. ${expediente.nroExpediente}/${expediente.anio}).`,
+              notifyTarget: true
+            });
+          } else {
+            await sgpManager.createNotificacion({
+              userId: Number(targetUserId),
+              usuarioNombre: targetUser?.nombreApellido || personalDiligenciamiento.trim(),
+              tipo: 'DESIGNACION_INFORME',
+              prioridad: 'IMPORTANTE',
+              titulo: `Designación: Informe Técnico N° ${fullInformeNro}`,
+              mensaje: `Fue designado para confeccionar el Informe Técnico N° ${fullInformeNro} del Expte. ${expediente.nroExpediente}/${expediente.anio} (${expediente.caratula || expediente.tipoRequerimiento}).`,
+              moduloDestino: 'informes_tecnicos',
+              expedienteId: expediente.id || null,
+              informeTecnicoNro: fullInformeNro,
+              delegacionId: expediente.delegacionId || 1
+            });
+          }
+        } catch (notifyErr) {
+          console.warn('No se pudo emitir la notificación de designación:', notifyErr);
         }
       }
 
@@ -752,6 +819,45 @@ export const DesignarInformePersonalModal: React.FC<DesignarInformePersonalModal
                 <option value={personalDiligenciamiento}>{personalDiligenciamiento}</option>
               )}
           </select>
+        </div>
+
+        <div className="p-3.5 rounded-xl border border-amber-200 dark:border-amber-800/70 bg-amber-50/70 dark:bg-amber-950/30 space-y-2.5">
+          <div>
+            <label className="block text-xs font-bold text-amber-900 dark:text-amber-200 mb-1">
+              Usuario del Sistema (Recibe Notificación y Elementos a Aceptar)
+            </label>
+            <select
+              value={targetUserId}
+              onChange={(e) => {
+                setTargetUserManuallyChanged(true);
+                setTargetUserId(e.target.value);
+              }}
+              className="w-full px-3 py-2 text-xs rounded-xl border border-amber-300 dark:border-amber-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
+            >
+              <option value="">No vincular a usuario / Solo registro administrativo</option>
+              {directoryUsers.map((u) => (
+                <option key={u.id} value={String(u.id)}>
+                  {u.nombreApellido} (@{u.username}) — {u.rol}
+                </option>
+              ))}
+            </select>
+          </div>
+          {targetUserId && (
+            <label className="flex items-start gap-2 text-[11px] text-amber-900 dark:text-amber-200 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={notifyAndMarkPending}
+                onChange={(e) => setNotifyAndMarkPending(e.target.checked)}
+                className="mt-0.5 rounded border-amber-400 text-amber-600"
+              />
+              <span>
+                Enviar aviso al módulo <strong>Notificaciones y Avisos</strong>
+                {elementosVinculados.filter((el) => el.expedienteId === expediente.id).length > 0
+                  ? ` y marcar ${elementosVinculados.filter((el) => el.expedienteId === expediente.id).length} elemento(s) como Pendiente de Aceptar (Ámbar).`
+                  : ' informando la designación del Informe Técnico.'}
+              </span>
+            </label>
+          )}
         </div>
 
         {errorMsg && (

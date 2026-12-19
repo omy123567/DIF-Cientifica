@@ -34,6 +34,11 @@ import {
 import { PdfPreviewModal } from '../common/PdfPreviewModal';
 import { TableColumnDef, TableColumnsSelector, useTableColumns } from '../common/TableColumnsSelector';
 import { ConfigurableReportModal, ConfigurableReportField } from '../common/ConfigurableReportModal';
+import {
+  useViewModePagination,
+  ViewModeToolbar,
+  PaginationFooter
+} from '../common/ViewModePagination';
 import { usePermissions } from '../../context/PermissionsContext';
 import { formatColorEstadoDisplay } from '../../utils/elementoFieldProfile';
 
@@ -333,6 +338,11 @@ export const TareasRealizadasModule: React.FC<TareasRealizadasModuleProps> = ({
         return 0;
       });
   }, [allTasks, categoryFilter, selectedReqType, period, customDesdeTs, customHastaTs, searchTerm, sortOrder, startOfToday, startOfWeek, startOfMonth, startOfYear]);
+
+  const viewPager = useViewModePagination('tareas', filteredTasks, {
+    defaultViewMode: 'tabla',
+    defaultPageSize: 20
+  });
 
   const stats = useMemo(() => {
     let reqCount = 0;
@@ -1014,6 +1024,20 @@ export const TareasRealizadasModule: React.FC<TareasRealizadasModuleProps> = ({
           </div>
         </div>
 
+        <div className="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800">
+          <ViewModeToolbar
+            viewMode={viewPager.viewMode}
+            onChangeViewMode={viewPager.setViewMode}
+            pageSize={viewPager.pageSize}
+            onChangePageSize={viewPager.setPageSize}
+            totalItems={viewPager.totalItems}
+            startIndex={viewPager.startIndex}
+            endIndex={viewPager.endIndex}
+            compact
+          />
+        </div>
+
+        {viewPager.viewMode === 'tabla' ? (
         <div className="overflow-x-auto max-h-[620px] overflow-y-auto">
           <table className="w-full text-left text-xs text-slate-700 dark:text-slate-300">
             <thead className="sticky top-0 bg-slate-50 dark:bg-slate-800 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800 z-10">
@@ -1045,7 +1069,7 @@ export const TareasRealizadasModule: React.FC<TareasRealizadasModuleProps> = ({
                   </td>
                 </tr>
               ) : (
-                filteredTasks.map((t) => (
+                viewPager.paginatedItems.map((t) => (
                   <tr
                     key={t.id}
                     onClick={() => setSelectedTask(t)}
@@ -1140,17 +1164,81 @@ export const TareasRealizadasModule: React.FC<TareasRealizadasModuleProps> = ({
             </tbody>
           </table>
         </div>
+        ) : viewPager.viewMode === 'lista' ? (
+          <div className="divide-y divide-slate-100 dark:divide-slate-800">
+            {viewPager.paginatedItems.map((t) => (
+              <div
+                key={t.id}
+                onClick={() => setSelectedTask(t)}
+                className="p-4 hover:bg-slate-50 dark:hover:bg-slate-800/50 cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+              >
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-mono text-[11px] font-bold text-slate-500">{t.fecha}</span>
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
+                      {t.categoria}
+                    </span>
+                    <span className="font-mono text-xs font-bold text-slate-900 dark:text-white">{t.referencia}</span>
+                  </div>
+                  <div className="text-xs font-semibold text-slate-800 dark:text-slate-200 truncate">{t.titulo}</div>
+                  <div className="text-[11px] text-slate-500 truncate">{t.tipoRequerimientoOTema} • {t.personalResponsable}</div>
+                </div>
+                <Eye className="w-4 h-4 text-blue-600 shrink-0" />
+              </div>
+            ))}
+          </div>
+        ) : viewPager.viewMode === 'cuadricula' ? (
+          <div className="p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5">
+            {viewPager.paginatedItems.map((t) => (
+              <div
+                key={t.id}
+                onClick={() => setSelectedTask(t)}
+                className="p-4 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/40 hover:border-blue-400 cursor-pointer flex flex-col justify-between gap-2"
+              >
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-[10px] font-bold text-slate-500">{t.fecha}</span>
+                    <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-blue-100 text-blue-800 dark:bg-blue-950/70 dark:text-blue-300">{t.categoria}</span>
+                  </div>
+                  <div className="font-mono text-xs font-bold text-slate-900 dark:text-white truncate">{t.referencia}</div>
+                  <div className="text-xs font-medium text-slate-700 dark:text-slate-200 line-clamp-2">{t.titulo}</div>
+                </div>
+                <div className="text-[11px] text-slate-500 truncate border-t border-slate-200 dark:border-slate-700 pt-2">
+                  {t.personalResponsable}
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="divide-y divide-slate-100 dark:divide-slate-800">
+            {viewPager.paginatedItems.map((t) => (
+              <div
+                key={t.id}
+                onClick={() => setSelectedTask(t)}
+                className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 px-3 py-2 text-xs hover:bg-slate-50 dark:hover:bg-slate-800/50 cursor-pointer"
+              >
+                <div className="flex items-center gap-2 min-w-0 flex-1">
+                  <span className="font-mono text-[10px] text-slate-500 w-20 shrink-0">{t.fecha}</span>
+                  <span className="font-mono font-bold text-slate-900 dark:text-white w-24 shrink-0 truncate">{t.referencia}</span>
+                  <span className="truncate text-slate-700 dark:text-slate-200">{t.titulo}</span>
+                </div>
+                <Eye className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+              </div>
+            ))}
+          </div>
+        )}
 
-        <div className="p-4 bg-slate-50 dark:bg-slate-800/40 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs text-slate-500">
-          <span>
-            Mostrando <strong>{filteredTasks.length}</strong> tareas realizadas ({stats.requerimientos} requerimientos periciales y {stats.elementos} elementos peritados).
-          </span>
-          <button
-            onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-            className="text-blue-600 hover:underline font-semibold"
-          >
-            Volver al inicio ↑
-          </button>
+        <div className="p-3 bg-slate-50 dark:bg-slate-800/40 border-t border-slate-200 dark:border-slate-800">
+          <PaginationFooter
+            currentPage={viewPager.currentPage}
+            totalPages={viewPager.totalPages}
+            totalItems={viewPager.totalItems}
+            startIndex={viewPager.startIndex}
+            endIndex={viewPager.endIndex}
+            pageSize={viewPager.pageSize}
+            onPageChange={viewPager.setCurrentPage}
+            onPageSizeChange={viewPager.setPageSize}
+          />
         </div>
       </div>
 
