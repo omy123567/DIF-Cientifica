@@ -3036,7 +3036,15 @@ class SgpManager {
   }
 
   public async executeCustodiaAccion(payload: {
-    accion: 'DESIGNACION' | 'ACEPTAR' | 'RECHAZAR' | 'TRANSFERIR' | 'DEPOSITO' | 'RETIRAR_DEPOSITO';
+    accion:
+      | 'DESIGNACION'
+      | 'ACEPTAR'
+      | 'RECHAZAR'
+      | 'TRANSFERIR'
+      | 'DEPOSITO'
+      | 'RETIRAR_DEPOSITO'
+      | 'ELEVAR_CON_SECUESTROS'
+      | 'DEVOLVER_SIN_PERITAR';
     elementoIds?: number[];
     elementoId?: number;
     expedienteId?: number;
@@ -3044,6 +3052,13 @@ class SgpManager {
     targetUserId?: number | null;
     targetUserLabel?: string;
     ubicacionDeposito?: string;
+    destinoExterno?: string;
+    notaOficio?: string;
+    recibeNombre?: string;
+    fechaMovimiento?: string;
+    horaMovimiento?: string;
+    marcarInformeElevado?: boolean;
+    aceptarCargo?: boolean;
     observaciones?: string;
     notifyTarget?: boolean;
   }): Promise<{ success: boolean; updatedCount: number }> {
@@ -3064,6 +3079,37 @@ class SgpManager {
       window.dispatchEvent(new CustomEvent('sispol:notificaciones-updated'));
     }
     return { success: true, updatedCount: Number(body.updatedCount || 0) };
+  }
+
+  public async executeSeguimientoAccion(payload: {
+    expedienteId: number;
+    accion: 'ACTUALIZAR_ESTADO' | 'REGISTRAR_NOVEDAD' | 'ASIGNAR_CONTROL' | 'TOGGLE_ALERTA';
+    estado?: string;
+    prioridad?: string;
+    nota?: string;
+    seguimientoResponsable?: string;
+    seguimientoProximoPaso?: string;
+    seguimientoFechaProximoControl?: string;
+    seguimientoAlerta?: boolean;
+    notifyResponsable?: boolean;
+  }): Promise<{ success: boolean }> {
+    if (!this.hasActiveClientSession()) {
+      throw new Error('La sesión expiró. Vuelva a iniciar sesión.');
+    }
+    const res = await apiFetch('/api/seguimiento/accion', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(body.error || `Error al actualizar el seguimiento (HTTP ${res.status}).`);
+    }
+    await this.syncWithServer();
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('sispol:notificaciones-updated'));
+    }
+    return { success: true };
   }
 
   // --- Módulo de Notificaciones y Avisos ---

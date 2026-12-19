@@ -652,6 +652,7 @@ export default function App() {
               catalogs={filteredData.dynamicCatalogs}
               institutionalConfig={institutionalConfig}
               onNavigate={(mod) => setCurrentModule(mod)}
+              onRefresh={refreshData}
             />
           )}
 

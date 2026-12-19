@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { X, Save, User, Cake, Calendar } from 'lucide-react';
+import { X, Save, User, Cake, Calendar, PenTool } from 'lucide-react';
 import { Personal, DynamicCatalog } from '../../types/sgp';
 
 interface PersonalFormModalProps {
@@ -100,6 +100,7 @@ export const PersonalFormModal: React.FC<PersonalFormModalProps> = ({
   const [fechaNacimiento, setFechaNacimiento] = useState('');
   const [cumpleanos, setCumpleanos] = useState('');
   const [cumpleanosEditedManually, setCumpleanosEditedManually] = useState(false);
+  const [esPeritoFirmante, setEsPeritoFirmante] = useState(false);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -118,6 +119,7 @@ export const PersonalFormModal: React.FC<PersonalFormModalProps> = ({
       setCumpleanosEditedManually(
         Boolean(initialData.cumpleanos && initialData.cumpleanos !== derived)
       );
+      setEsPeritoFirmante(Boolean(initialData.esPeritoFirmante));
     } else {
       setJerarquia(jerarquias[0] || 'Oficial Principal');
       setApellidoNombre('');
@@ -125,6 +127,7 @@ export const PersonalFormModal: React.FC<PersonalFormModalProps> = ({
       setFechaNacimiento('');
       setCumpleanos('');
       setCumpleanosEditedManually(false);
+      setEsPeritoFirmante(false);
     }
   }, [initialData, isOpen]);
 
@@ -183,7 +186,14 @@ export const PersonalFormModal: React.FC<PersonalFormModalProps> = ({
       dni: cleanDni,
       fechaNacimiento: cleanFechaNac,
       cumpleanos: finalCumpleanos,
-      disponible: true,
+      plaza: initialData?.plaza,
+      fechaIngreso: initialData?.fechaIngreso,
+      grupo: initialData?.grupo,
+      contactoEmergencia: initialData?.contactoEmergencia,
+      disponible: initialData?.disponible !== false,
+      esPeritoFirmante,
+      motivoNoDisponible: initialData?.motivoNoDisponible,
+      customFieldsJson: initialData?.customFieldsJson,
       delegacionId: initialData?.delegacionId || delegacionId || 1
     };
 
@@ -328,6 +338,31 @@ export const PersonalFormModal: React.FC<PersonalFormModalProps> = ({
               />
             </div>
           </div>
+
+          {/* Perito Firmante checkbox */}
+          <label
+            className={`flex items-start gap-3 p-3.5 rounded-xl border cursor-pointer transition-colors ${
+              esPeritoFirmante
+                ? 'bg-emerald-50/80 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-800'
+                : 'bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700 hover:border-blue-300 dark:hover:border-blue-700'
+            }`}
+          >
+            <input
+              type="checkbox"
+              checked={esPeritoFirmante}
+              onChange={(e) => setEsPeritoFirmante(e.target.checked)}
+              className="mt-0.5 w-4 h-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 shrink-0"
+            />
+            <div className="min-w-0">
+              <span className="flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-white">
+                <PenTool className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                <span>Perito Firmante</span>
+              </span>
+              <span className="text-[11px] text-slate-500 dark:text-slate-400 block mt-0.5">
+                Habilita a este efectivo para ser seleccionado como Perito firmante al registrar la pericia de un elemento.
+              </span>
+            </div>
+          </label>
 
           {formError && (
             <div className="p-2.5 rounded-lg bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900 text-xs text-rose-700 dark:text-rose-300 font-medium">

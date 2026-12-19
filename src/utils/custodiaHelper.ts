@@ -91,6 +91,34 @@ export const CUSTODIA_META: Record<EstadoCustodiaElemento, CustodiaVisualMeta> =
     legendClass: 'bg-emerald-100 dark:bg-emerald-950/60 border-emerald-300 dark:border-emerald-700 text-emerald-800 dark:text-emerald-200',
     priority: 2
   },
+  ELEVADO_JUZGADO: {
+    estado: 'ELEVADO_JUZGADO',
+    label: 'Elevado con Secuestros',
+    shortLabel: 'Elevado c/sec.',
+    description: 'Informe técnico y elementos secuestrados elevados al Juzgado o Dependencia.',
+    badgeClass:
+      'bg-teal-100 text-teal-900 border-teal-300 dark:bg-teal-950/70 dark:text-teal-200 dark:border-teal-700',
+    rowClass:
+      'bg-teal-50/55 dark:bg-teal-950/15 hover:bg-teal-50 dark:hover:bg-teal-950/30',
+    borderLeftClass: 'border-l-4 border-l-teal-600',
+    dotClass: 'bg-teal-600',
+    legendClass: 'bg-teal-100 dark:bg-teal-950/60 border-teal-300 dark:border-teal-700 text-teal-900 dark:text-teal-200',
+    priority: 2
+  },
+  DEVUELTO_SIN_PERITAR: {
+    estado: 'DEVUELTO_SIN_PERITAR',
+    label: 'Devuelto sin Peritar',
+    shortLabel: 'Dev. s/peritar',
+    description: 'Elemento devuelto al Juzgado o Dependencia sin haberse realizado la pericia.',
+    badgeClass:
+      'bg-orange-100 text-orange-900 border-orange-300 dark:bg-orange-950/70 dark:text-orange-200 dark:border-orange-700',
+    rowClass:
+      'bg-orange-50/60 dark:bg-orange-950/20 hover:bg-orange-50 dark:hover:bg-orange-950/35',
+    borderLeftClass: 'border-l-4 border-l-orange-500',
+    dotClass: 'bg-orange-500',
+    legendClass: 'bg-orange-100 dark:bg-orange-950/60 border-orange-300 dark:border-orange-700 text-orange-900 dark:text-orange-200',
+    priority: 3
+  },
   SIN_ASIGNAR: {
     estado: 'SIN_ASIGNAR',
     label: 'Sin Asignar',
@@ -112,6 +140,8 @@ export const CUSTODIA_ORDER: EstadoCustodiaElemento[] = [
   'EN_PODER_PERITO',
   'TRANSFERIDO_PENDIENTE',
   'EN_DEPOSITO',
+  'ELEVADO_JUZGADO',
+  'DEVUELTO_SIN_PERITAR',
   'RECHAZADO',
   'SIN_ASIGNAR'
 ];
@@ -149,6 +179,8 @@ export function summarizeGroupCustodia(
     EN_PODER_PERITO: 0,
     TRANSFERIDO_PENDIENTE: 0,
     EN_DEPOSITO: 0,
+    ELEVADO_JUZGADO: 0,
+    DEVUELTO_SIN_PERITAR: 0,
     RECHAZADO: 0
   };
   const holderSet = new Set<string>();
@@ -223,6 +255,14 @@ export const EVENTO_CUSTODIA_META: Record<
   RETIRO_DEPOSITO: {
     label: 'Retirado de Depósito',
     badgeClass: 'bg-cyan-100 text-cyan-800 border-cyan-300 dark:bg-cyan-950/70 dark:text-cyan-200 dark:border-cyan-700'
+  },
+  ELEVACION_SECUESTROS: {
+    label: 'Elevado con Secuestros',
+    badgeClass: 'bg-teal-100 text-teal-900 border-teal-300 dark:bg-teal-950/70 dark:text-teal-200 dark:border-teal-700'
+  },
+  DEVOLUCION_SIN_PERITAR: {
+    label: 'Devuelto sin Peritar',
+    badgeClass: 'bg-orange-100 text-orange-900 border-orange-300 dark:bg-orange-950/70 dark:text-orange-200 dark:border-orange-700'
   }
 };
 
@@ -236,7 +276,7 @@ export const NOTIFICACION_TIPO_META: Record<
     borderClass: 'border-l-4 border-l-indigo-500'
   },
   CUSTODIA_RECEPCION: {
-    label: 'Recepción Pendiente',
+    label: 'Cargo / Recepción Pendiente',
     badgeClass: 'bg-amber-100 text-amber-900 border-amber-300 dark:bg-amber-950/70 dark:text-amber-200 dark:border-amber-700',
     borderClass: 'border-l-4 border-l-amber-500'
   },
@@ -246,12 +286,12 @@ export const NOTIFICACION_TIPO_META: Record<
     borderClass: 'border-l-4 border-l-violet-500'
   },
   CUSTODIA_ACEPTADA: {
-    label: 'Recepción Aceptada',
+    label: 'Cargo y Recepción Aceptados',
     badgeClass: 'bg-blue-100 text-blue-800 border-blue-300 dark:bg-blue-950/70 dark:text-blue-200 dark:border-blue-700',
     borderClass: 'border-l-4 border-l-blue-500'
   },
   CUSTODIA_RECHAZADA: {
-    label: 'Recepción Rechazada',
+    label: 'Cargo / Recepción Rechazados',
     badgeClass: 'bg-rose-100 text-rose-800 border-rose-300 dark:bg-rose-950/70 dark:text-rose-200 dark:border-rose-700',
     borderClass: 'border-l-4 border-l-rose-500'
   },
@@ -259,6 +299,21 @@ export const NOTIFICACION_TIPO_META: Record<
     label: 'Depósito de Secuestro',
     badgeClass: 'bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-950/70 dark:text-emerald-200 dark:border-emerald-700',
     borderClass: 'border-l-4 border-l-emerald-500'
+  },
+  CUSTODIA_ELEVADA: {
+    label: 'Elevado con Secuestros',
+    badgeClass: 'bg-teal-100 text-teal-900 border-teal-300 dark:bg-teal-950/70 dark:text-teal-200 dark:border-teal-700',
+    borderClass: 'border-l-4 border-l-teal-600'
+  },
+  CUSTODIA_DEVUELTA_SIN_PERITAR: {
+    label: 'Devuelto sin Peritar',
+    badgeClass: 'bg-orange-100 text-orange-900 border-orange-300 dark:bg-orange-950/70 dark:text-orange-200 dark:border-orange-700',
+    borderClass: 'border-l-4 border-l-orange-500'
+  },
+  SEGUIMIENTO_ACTUALIZADO: {
+    label: 'Seguimiento de Expediente',
+    badgeClass: 'bg-sky-100 text-sky-900 border-sky-300 dark:bg-sky-950/70 dark:text-sky-200 dark:border-sky-700',
+    borderClass: 'border-l-4 border-l-sky-500'
   },
   AVISO_GENERAL: {
     label: 'Aviso del Sistema',

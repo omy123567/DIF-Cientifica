@@ -62,9 +62,33 @@ export interface ExpedienteCustomFields {
   retiroLugar?: string;
   retiroObservaciones?: string;
   personalDiligenciamiento?: string;
+  destinoElevacion?: string;
+  secuestrosElevados?: boolean;
+  seguimientoResponsable?: string;
+  seguimientoProximoPaso?: string;
+  seguimientoFechaProximoControl?: string;
+  seguimientoAlerta?: boolean;
+  seguimientoNotas?: SeguimientoNotaItem[];
 }
 
-export type EstadoElementoPericia = 'Pendiente' | 'En Proceso' | 'Peritado' | 'Exitoso' | 'Fallido' | 'Entregado';
+export interface SeguimientoNotaItem {
+  id: string;
+  fecha: string;
+  autor: string;
+  tipo: 'NOVEDAD' | 'ESTADO' | 'CONTROL' | 'ALERTA';
+  texto: string;
+  etapaAnterior?: string;
+  etapaNueva?: string;
+}
+
+export type EstadoElementoPericia =
+  | 'Pendiente'
+  | 'En Proceso'
+  | 'Peritado'
+  | 'Exitoso'
+  | 'Fallido'
+  | 'Entregado'
+  | 'Devuelto sin peritar';
 
 export type EstadoCustodiaElemento =
   | 'SIN_ASIGNAR'
@@ -72,6 +96,8 @@ export type EstadoCustodiaElemento =
   | 'EN_PODER_PERITO'
   | 'TRANSFERIDO_PENDIENTE'
   | 'EN_DEPOSITO'
+  | 'ELEVADO_JUZGADO'
+  | 'DEVUELTO_SIN_PERITAR'
   | 'RECHAZADO';
 
 export type TipoEventoCustodia =
@@ -80,7 +106,9 @@ export type TipoEventoCustodia =
   | 'RECHAZO'
   | 'TRANSFERENCIA'
   | 'DEPOSITO'
-  | 'RETIRO_DEPOSITO';
+  | 'RETIRO_DEPOSITO'
+  | 'ELEVACION_SECUESTROS'
+  | 'DEVOLUCION_SIN_PERITAR';
 
 export type TipoNotificacion =
   | 'DESIGNACION_INFORME'
@@ -89,6 +117,9 @@ export type TipoNotificacion =
   | 'CUSTODIA_ACEPTADA'
   | 'CUSTODIA_RECHAZADA'
   | 'CUSTODIA_DEPOSITO'
+  | 'CUSTODIA_ELEVADA'
+  | 'CUSTODIA_DEVUELTA_SIN_PERITAR'
+  | 'SEGUIMIENTO_ACTUALIZADO'
   | 'AVISO_GENERAL';
 
 export type PrioridadNotificacion = 'NORMAL' | 'IMPORTANTE' | 'URGENTE';
@@ -150,6 +181,7 @@ export interface ElementoPeritado {
   fechaPericia?: string;
   informeTecnicoNro?: string;
   personalDiligenciamiento?: string;
+  peritoFirmante?: string;
   operador?: string;
   elemento: string;
   marca: string;
@@ -179,6 +211,11 @@ export interface ElementoPeritado {
   custodiaDepositoUbicacion?: string;
   custodiaDepositoFecha?: string;
   custodiaUltimoMotivo?: string;
+  custodiaDestinoExterno?: string;
+  custodiaNotaOficio?: string;
+  custodiaRecibeNombre?: string;
+  custodiaCargoAceptadoAt?: string;
+  custodiaCargoAceptadoPor?: string;
 }
 
 export interface Expediente {
@@ -337,6 +374,7 @@ export interface Personal {
   grupo?: string;
   contactoEmergencia?: string;
   disponible?: boolean;
+  esPeritoFirmante?: boolean;
   motivoNoDisponible?: string;
   customFieldsJson?: string; // JSON de PersonalCustomFields
   delegacionId: number;
@@ -557,6 +595,7 @@ export interface CustomRoleDefinition {
   canChangeUserPasswords?: boolean;
   canManageUser2FA?: boolean;
   canConfigurePlazos?: boolean;
+  canManageSeguimientoExpedientes?: boolean;
   allowedModules: string[];
   allDelegacionesAccess?: boolean;
   canAdminModules?: boolean;
@@ -581,6 +620,7 @@ export interface SisPolUser {
   canChangeUserPasswords?: boolean;
   canManageUser2FA?: boolean;
   canConfigurePlazos?: boolean;
+  canManageSeguimientoExpedientes?: boolean;
   allowedModules?: string[];
   allowedDelegacionIds?: number[];
   canAdminModules?: boolean;

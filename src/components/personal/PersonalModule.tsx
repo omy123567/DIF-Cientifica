@@ -15,7 +15,8 @@ import {
   Calendar,
   IdCard,
   ShieldAlert,
-  FileSpreadsheet
+  FileSpreadsheet,
+  PenTool
 } from 'lucide-react';
 import { Personal, DynamicCatalog, InstitutionalConfig, Expediente } from '../../types/sgp';
 import { PersonalFormModal, formatCumpleanosFromFecha } from './PersonalFormModal';
@@ -39,6 +40,7 @@ const PERSONAL_REPORT_FIELDS: ConfigurableReportField[] = [
   { key: 'dni', label: 'D.N.I.', defaultVisible: true },
   { key: 'fechaNacimiento', label: 'Fecha de Nacimiento', defaultVisible: true },
   { key: 'cumpleanos', label: 'Cumpleaños', defaultVisible: true },
+  { key: 'peritoFirmante', label: 'Perito Firmante', defaultVisible: true },
   { key: 'vinculosPpi', label: 'Causas PPI Vinculadas', defaultVisible: false }
 ];
 
@@ -47,6 +49,7 @@ const PERSONAL_COLUMNS: TableColumnDef[] = [
   { key: 'apellidoNombre', label: 'Apellido y Nombre', defaultVisible: true },
   { key: 'dni', label: 'D.N.I.', defaultVisible: true },
   { key: 'cumpleanos', label: 'Cumpleaños', defaultVisible: true },
+  { key: 'peritoFirmante', label: 'Perito Firmante', defaultVisible: true },
   { key: 'fechaNacimiento', label: 'Fecha de Nacimiento', defaultVisible: false },
   { key: 'vinculosPpi', label: 'Causas PPI', defaultVisible: false }
 ];
@@ -120,6 +123,7 @@ export const PersonalModule: React.FC<PersonalModuleProps> = ({
   const [searchTerm, setSearchTerm] = useState('');
   const [filterJerarquia, setFilterJerarquia] = useState('');
   const [filterMesCumple, setFilterMesCumple] = useState('');
+  const [filterPeritoFirmante, setFilterPeritoFirmante] = useState<'' | 'SI' | 'NO'>('');
 
   // Modals
   const [isFormOpen, setIsFormOpen] = useState(false);
@@ -143,13 +147,15 @@ export const PersonalModule: React.FC<PersonalModuleProps> = ({
     if (searchTerm.trim()) count++;
     if (filterJerarquia) count++;
     if (filterMesCumple) count++;
+    if (filterPeritoFirmante) count++;
     return count;
-  }, [searchTerm, filterJerarquia, filterMesCumple]);
+  }, [searchTerm, filterJerarquia, filterMesCumple, filterPeritoFirmante]);
 
   const handleClearFilters = () => {
     setSearchTerm('');
     setFilterJerarquia('');
     setFilterMesCumple('');
+    setFilterPeritoFirmante('');
   };
 
   const getDisplayCumpleanos = (p: Personal) =>
@@ -162,10 +168,17 @@ export const PersonalModule: React.FC<PersonalModuleProps> = ({
     }).length;
   }, [personalList, currentMonth]);
 
+  const peritosFirmantesCount = useMemo(() => {
+    return personalList.filter((p) => Boolean(p.esPeritoFirmante)).length;
+  }, [personalList]);
+
   // Filtered List
   const filteredPersonal = useMemo(() => {
     return personalList.filter((p) => {
       if (filterJerarquia && p.jerarquia !== filterJerarquia) return false;
+
+      if (filterPeritoFirmante === 'SI' && !p.esPeritoFirmante) return false;
+      if (filterPeritoFirmante === 'NO' && p.esPeritoFirmante) return false;
 
       if (filterMesCumple) {
         const dm = extractBirthDayMonth(p);
@@ -180,11 +193,12 @@ export const PersonalModule: React.FC<PersonalModuleProps> = ({
         const jerMatch = String(p.jerarquia ?? '').toLowerCase().includes(q);
         const fnMatch = String(p.fechaNacimiento ?? '').toLowerCase().includes(q);
         const cumpleMatch = String(getDisplayCumpleanos(p) ?? '').toLowerCase().includes(q);
-        return nameMatch || dniMatch || jerMatch || fnMatch || cumpleMatch;
+        const firmMatch = p.esPeritoFirmante && 'perito firmante'.includes(q);
+        return nameMatch || dniMatch || jerMatch || fnMatch || cumpleMatch || firmMatch;
       }
       return true;
     });
-  }, [personalList, filterJerarquia, filterMesCumple, searchTerm, currentMonth]);
+  }, [personalList, filterJerarquia, filterMesCumple, filterPeritoFirmante, searchTerm, currentMonth]);
 
   const viewPager = useViewModePagination('personal', filteredPersonal, {
     defaultViewMode: 'cuadricula',
@@ -199,6 +213,20 @@ export const PersonalModule: React.FC<PersonalModuleProps> = ({
       delegacionId: person.delegacionId || delegacionId || 1
     };
     await sgpManager.savePersonal(personToSave);
+    await onRefresh();
+  };
+
+  const handleTogglePeritoFirmante = async (person: Personal) => {
+    if (!perms.canEdit || !person.id) return;
+    const nextValue = !person.esPeritoFirmante;
+    await sgpManager.savePersonal({
+      ...person,
+      esPeritoFirmante: nextValue,
+      delegacionId: person.delegacionId || delegacionId || 1
+    });
+    if (viewingPersonDetails?.id === person.id) {
+      setViewingPersonDetails({ ...person, esPeritoFirmante: nextValue });
+    }
     await onRefresh();
   };
 
@@ -236,6 +264,7 @@ export const PersonalModule: React.FC<PersonalModuleProps> = ({
         dni: p.dni || 'S/D',
         fechaNacimiento: p.fechaNacimiento || 'S/D',
         cumpleanos: getDisplayCumpleanos(p),
+        peritoFirmante: p.esPeritoFirmante ? 'Sí' : 'No',
         vinculosPpi: ppiCount > 0 ? `${ppiCount} PPI` : 'Sin vínculos'
       };
     });
@@ -294,6 +323,19 @@ export const PersonalModule: React.FC<PersonalModuleProps> = ({
                 <span>{birthdaysThisMonthCount} Cumpleaños este mes</span>
               </button>
             )}
+            <button
+              type="button"
+              onClick={() => setFilterPeritoFirmante(filterPeritoFirmante === 'SI' ? '' : 'SI')}
+              className={`inline-flex items-center gap-1.5 text-xs px-2.5 py-0.5 rounded-full font-bold border transition-colors ${
+                filterPeritoFirmante === 'SI'
+                  ? 'bg-emerald-600 text-white border-emerald-600'
+                  : 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100'
+              }`}
+              title="Filtrar solo efectivos habilitados como Peritos Firmantes"
+            >
+              <PenTool className="w-3.5 h-3.5" />
+              <span>{peritosFirmantesCount} Peritos Firmantes</span>
+            </button>
           </div>
           <p className="text-xs text-slate-500 mt-1">
             Nómina de personal de la División Informática Forense: Jerarquía, Apellido y Nombre, Fecha de Nacimiento, DNI y Cumpleaños.
@@ -415,13 +457,13 @@ export const PersonalModule: React.FC<PersonalModuleProps> = ({
 
         {showFilters && (
           <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 bg-white dark:bg-slate-900 p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs transition-all">
-            <div className="relative sm:col-span-6">
+            <div className="relative sm:col-span-4">
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
               <input
                 type="text"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                placeholder="Buscar por Apellido, Nombre, DNI, Jerarquía o Cumpleaños..."
+                placeholder="Buscar por Apellido, Nombre, DNI, Jerarquía..."
                 className="w-full pl-9 pr-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
             </div>
@@ -454,6 +496,18 @@ export const PersonalModule: React.FC<PersonalModuleProps> = ({
                     {m.label}
                   </option>
                 ))}
+              </select>
+            </div>
+
+            <div className="sm:col-span-2">
+              <select
+                value={filterPeritoFirmante}
+                onChange={(e) => setFilterPeritoFirmante(e.target.value as '' | 'SI' | 'NO')}
+                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 text-slate-900 dark:text-white font-medium"
+              >
+                <option value="">Firmante: Todos</option>
+                <option value="SI">Solo Peritos Firmantes</option>
+                <option value="NO">No firmantes</option>
               </select>
             </div>
           </div>
@@ -538,6 +592,25 @@ export const PersonalModule: React.FC<PersonalModuleProps> = ({
                       <span className="font-bold text-amber-700 dark:text-amber-300 text-xs">
                         {cumpleText}
                       </span>
+                    </div>
+
+                    <div className="col-span-2 pt-1.5 border-t border-slate-200/70 dark:border-slate-700/70 flex items-center justify-between">
+                      <label className={`flex items-center gap-2 text-[11px] font-bold ${perms.canEdit ? 'cursor-pointer' : 'opacity-80'} ${person.esPeritoFirmante ? 'text-emerald-700 dark:text-emerald-300' : 'text-slate-500 dark:text-slate-400'}`}>
+                        <input
+                          type="checkbox"
+                          checked={Boolean(person.esPeritoFirmante)}
+                          disabled={!perms.canEdit}
+                          onChange={() => handleTogglePeritoFirmante(person)}
+                          className="w-3.5 h-3.5 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                        />
+                        <PenTool className="w-3 h-3" />
+                        <span>Perito Firmante</span>
+                      </label>
+                      {person.esPeritoFirmante && (
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300">
+                          Habilitado
+                        </span>
+                      )}
                     </div>
                   </div>
 
@@ -627,9 +700,19 @@ export const PersonalModule: React.FC<PersonalModuleProps> = ({
                       </span>
                     )}
                   </div>
-                  <div className="flex flex-wrap gap-x-4 text-[11px] text-slate-500">
+                  <div className="flex flex-wrap gap-x-4 items-center text-[11px] text-slate-500">
                     <span className="font-mono">DNI: {person.dni || '—'}</span>
                     {cumpleText && <span>Cumpleaños: {cumpleText}</span>}
+                    <label className={`inline-flex items-center gap-1.5 font-semibold ${perms.canEdit ? 'cursor-pointer' : ''} ${person.esPeritoFirmante ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-400'}`}>
+                      <input
+                        type="checkbox"
+                        checked={Boolean(person.esPeritoFirmante)}
+                        disabled={!perms.canEdit}
+                        onChange={() => handleTogglePeritoFirmante(person)}
+                        className="w-3.5 h-3.5 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                      />
+                      <span>Perito Firmante</span>
+                    </label>
                   </div>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
@@ -677,6 +760,12 @@ export const PersonalModule: React.FC<PersonalModuleProps> = ({
                 <span className="text-blue-600 dark:text-blue-400 font-bold w-28 shrink-0 truncate">{person.jerarquia}</span>
                 <span className="font-bold text-slate-900 dark:text-white truncate">{person.apellidoNombre}</span>
                 <span className="font-mono text-slate-500 hidden sm:inline">{person.dni}</span>
+                {person.esPeritoFirmante && (
+                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 shrink-0">
+                    <PenTool className="w-2.5 h-2.5" />
+                    Firmante
+                  </span>
+                )}
               </div>
               <div className="flex items-center gap-1 shrink-0">
                 <button
@@ -767,6 +856,29 @@ export const PersonalModule: React.FC<PersonalModuleProps> = ({
                                   <Cake className="w-3.5 h-3.5 text-amber-500" />
                                   <span>{cumpleText}</span>
                                 </span>
+                              </td>
+                            );
+                          case 'peritoFirmante':
+                            return (
+                              <td key={col.key} className={`${pad} py-3 whitespace-nowrap`}>
+                                <label className={`inline-flex items-center gap-1.5 ${perms.canEdit ? 'cursor-pointer' : 'opacity-80'}`}>
+                                  <input
+                                    type="checkbox"
+                                    checked={Boolean(person.esPeritoFirmante)}
+                                    disabled={!perms.canEdit}
+                                    onChange={() => handleTogglePeritoFirmante(person)}
+                                    className="w-4 h-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                                  />
+                                  <span
+                                    className={`text-[11px] font-bold ${
+                                      person.esPeritoFirmante
+                                        ? 'text-emerald-700 dark:text-emerald-300'
+                                        : 'text-slate-400'
+                                    }`}
+                                  >
+                                    {person.esPeritoFirmante ? 'Firmante' : 'No'}
+                                  </span>
+                                </label>
                               </td>
                             );
                           case 'vinculosPpi':
@@ -915,6 +1027,23 @@ export const PersonalModule: React.FC<PersonalModuleProps> = ({
                 </span>
                 <span className="font-bold text-amber-700 dark:text-amber-300">
                   {getDisplayCumpleanos(viewingPersonDetails)}
+                </span>
+              </div>
+
+              <div className="sm:col-span-2 pt-2 border-t border-slate-200 dark:border-slate-700 flex items-center justify-between">
+                <label className={`inline-flex items-center gap-2 font-semibold ${perms.canEdit ? 'cursor-pointer' : ''} ${viewingPersonDetails.esPeritoFirmante ? 'text-emerald-700 dark:text-emerald-300' : 'text-slate-500 dark:text-slate-400'}`}>
+                  <input
+                    type="checkbox"
+                    checked={Boolean(viewingPersonDetails.esPeritoFirmante)}
+                    disabled={!perms.canEdit}
+                    onChange={() => handleTogglePeritoFirmante(viewingPersonDetails)}
+                    className="w-4 h-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                  />
+                  <PenTool className="w-4 h-4" />
+                  <span>Perito Firmante</span>
+                </label>
+                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${viewingPersonDetails.esPeritoFirmante ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300' : 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300'}`}>
+                  {viewingPersonDetails.esPeritoFirmante ? 'Habilitado' : 'No habilitado'}
                 </span>
               </div>
             </div>

@@ -97,6 +97,7 @@ function initializeSchema() {
       grupo TEXT NOT NULL,
       contactoEmergencia TEXT,
       disponible INTEGER NOT NULL DEFAULT 1,
+      esPeritoFirmante INTEGER NOT NULL DEFAULT 0,
       motivoNoDisponible TEXT,
       customFieldsJson TEXT,
       delegacionId INTEGER NOT NULL
@@ -229,6 +230,7 @@ function initializeSchema() {
       fechaPericia TEXT,
       informeTecnicoNro TEXT,
       personalDiligenciamiento TEXT,
+      peritoFirmante TEXT,
       operador TEXT,
       elemento TEXT NOT NULL,
       marca TEXT,
@@ -256,7 +258,12 @@ function initializeSchema() {
       custodiaDesde TEXT,
       custodiaDepositoUbicacion TEXT,
       custodiaDepositoFecha TEXT,
-      custodiaUltimoMotivo TEXT
+      custodiaUltimoMotivo TEXT,
+      custodiaDestinoExterno TEXT,
+      custodiaNotaOficio TEXT,
+      custodiaRecibeNombre TEXT,
+      custodiaCargoAceptadoAt TEXT,
+      custodiaCargoAceptadoPor TEXT
     );
 
     CREATE TABLE IF NOT EXISTS custodia_movimientos (
@@ -466,11 +473,13 @@ function initializeSchema() {
     'ALTER TABLE denuncias ADD COLUMN reglamentacionesJson TEXT',
     'ALTER TABLE denuncias ADD COLUMN aiEncuadreLegal TEXT',
     'ALTER TABLE personal ADD COLUMN cumpleanos TEXT',
+    'ALTER TABLE personal ADD COLUMN esPeritoFirmante INTEGER NOT NULL DEFAULT 0',
     'ALTER TABLE expedientes ADD COLUMN dependenciaSolicitante TEXT',
     'ALTER TABLE elementos_peritados ADD COLUMN color TEXT',
     'ALTER TABLE elementos_peritados ADD COLUMN estadoFisico TEXT',
     'ALTER TABLE elementos_peritados ADD COLUMN resultadoDetalle TEXT',
     'ALTER TABLE elementos_peritados ADD COLUMN operador TEXT',
+    'ALTER TABLE elementos_peritados ADD COLUMN peritoFirmante TEXT',
     "ALTER TABLE elementos_peritados ADD COLUMN custodiaEstado TEXT DEFAULT 'SIN_ASIGNAR'",
     'ALTER TABLE elementos_peritados ADD COLUMN custodiaUsuarioId INTEGER',
     'ALTER TABLE elementos_peritados ADD COLUMN custodiaUsuarioNombre TEXT',
@@ -480,8 +489,15 @@ function initializeSchema() {
     'ALTER TABLE elementos_peritados ADD COLUMN custodiaDepositoUbicacion TEXT',
     'ALTER TABLE elementos_peritados ADD COLUMN custodiaDepositoFecha TEXT',
     'ALTER TABLE elementos_peritados ADD COLUMN custodiaUltimoMotivo TEXT',
+    'ALTER TABLE elementos_peritados ADD COLUMN custodiaDestinoExterno TEXT',
+    'ALTER TABLE elementos_peritados ADD COLUMN custodiaNotaOficio TEXT',
+    'ALTER TABLE elementos_peritados ADD COLUMN custodiaRecibeNombre TEXT',
+    'ALTER TABLE elementos_peritados ADD COLUMN custodiaCargoAceptadoAt TEXT',
+    'ALTER TABLE elementos_peritados ADD COLUMN custodiaCargoAceptadoPor TEXT',
     'ALTER TABLE users ADD COLUMN canConfigurePlazos INTEGER NOT NULL DEFAULT 0',
-    'ALTER TABLE custom_roles ADD COLUMN canConfigurePlazos INTEGER NOT NULL DEFAULT 0'
+    'ALTER TABLE custom_roles ADD COLUMN canConfigurePlazos INTEGER NOT NULL DEFAULT 0',
+    'ALTER TABLE users ADD COLUMN canManageSeguimientoExpedientes INTEGER NOT NULL DEFAULT 0',
+    'ALTER TABLE custom_roles ADD COLUMN canManageSeguimientoExpedientes INTEGER NOT NULL DEFAULT 0'
   ];
   for (const sql of granularCols) {
     try { db.exec(sql); } catch {}
@@ -595,6 +611,21 @@ function initializeSchema() {
       isSystem: 0
     },
     {
+      nombre: 'Encargado de Seguimiento',
+      descripcion: 'Administra el seguimiento integral de todos los expedientes mediante menú contextual (botón derecho): etapas, novedades, prioridades, controles y alertas.',
+      canCreate: 1,
+      canEdit: 1,
+      canDelete: 0,
+      readOnly: 0,
+      canExport: 1,
+      canResetCounters: 0,
+      canManageSeguimientoExpedientes: 1,
+      allowedModules: JSON.stringify(['dashboard', 'expedientes', 'seguimiento_expedientes', 'sin_oficio', 'elementos', 'informes_tecnicos', 'notificaciones', 'calendario', 'numerario', 'ppi']),
+      allDelegacionesAccess: 0,
+      canAdminModules: 0,
+      isSystem: 1
+    },
+    {
       nombre: 'Administrador',
       descripcion: 'Gestión completa de la División Informática Forense, reportes, usuarios y eliminación de registros',
       canCreate: 1,
@@ -604,6 +635,7 @@ function initializeSchema() {
       canExport: 1,
       canResetCounters: 1,
       canConfigurePlazos: 1,
+      canManageSeguimientoExpedientes: 1,
       allowedModules: JSON.stringify(['dashboard', 'tareas', 'expedientes', 'seguimiento_expedientes', 'sin_oficio', 'elementos', 'informes_tecnicos', 'notificaciones', 'calendario', 'numerario', 'ppi', 'personal', 'membrete', 'catalogos', 'respaldos', 'usuarios', 'roles']),
       allDelegacionesAccess: 0,
       canAdminModules: 1,
@@ -619,6 +651,7 @@ function initializeSchema() {
       canExport: 1,
       canResetCounters: 1,
       canConfigurePlazos: 1,
+      canManageSeguimientoExpedientes: 1,
       allowedModules: JSON.stringify(['dashboard', 'tareas', 'expedientes', 'seguimiento_expedientes', 'sin_oficio', 'elementos', 'informes_tecnicos', 'notificaciones', 'calendario', 'numerario', 'ppi', 'personal', 'membrete', 'catalogos', 'respaldos', 'usuarios', 'roles', 'modulos', 'auditoria']),
       allDelegacionesAccess: 1,
       canAdminModules: 1,
@@ -627,8 +660,8 @@ function initializeSchema() {
   ];
 
   const insertRole = db.prepare(`
-    INSERT OR IGNORE INTO custom_roles (nombre, descripcion, canCreate, canEdit, canDelete, readOnly, canExport, canResetCounters, canConfigurePlazos, allowedModules, allDelegacionesAccess, canAdminModules, isSystem, createdAt)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+    INSERT OR IGNORE INTO custom_roles (nombre, descripcion, canCreate, canEdit, canDelete, readOnly, canExport, canResetCounters, canConfigurePlazos, canManageSeguimientoExpedientes, allowedModules, allDelegacionesAccess, canAdminModules, isSystem, createdAt)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
   `);
   for (const r of defaultRoles) {
     insertRole.run(
@@ -641,6 +674,7 @@ function initializeSchema() {
       r.canExport,
       r.canResetCounters,
       (r as any).canConfigurePlazos ? 1 : 0,
+      (r as any).canManageSeguimientoExpedientes ? 1 : 0,
       r.allowedModules,
       r.allDelegacionesAccess,
       r.canAdminModules,
@@ -1471,6 +1505,19 @@ function initializeSchema() {
   } catch (err) {
     console.warn('[D.I.F. Migration v9 Seguimiento Expedientes Warning]:', err);
   }
+
+  // One-time idempotent migration v10: ensure Encargado de Seguimiento role and canManageSeguimientoExpedientes flags
+  try {
+    const v10Done = db.prepare("SELECT valueJson FROM app_settings WHERE key = 'migrated_seguimiento_role_v1'").get();
+    if (!v10Done) {
+      db.prepare("UPDATE users SET canManageSeguimientoExpedientes = 1 WHERE rol IN ('superusuario', 'Administrador', 'Encargado de Seguimiento')").run();
+      db.prepare("UPDATE custom_roles SET canManageSeguimientoExpedientes = 1 WHERE nombre IN ('superusuario', 'Administrador', 'Encargado de Seguimiento')").run();
+      db.prepare("INSERT INTO app_settings (key, valueJson) VALUES ('migrated_seguimiento_role_v1', ?)")
+        .run(JSON.stringify({ at: new Date().toISOString() }));
+    }
+  } catch (err) {
+    console.warn('[D.I.F. Migration v10 Encargado Seguimiento Warning]:', err);
+  }
 }
 
 // -------------------------------------------------------------
@@ -1563,6 +1610,7 @@ interface AuthUser {
   canChangeUserPasswords: boolean;
   canManageUser2FA: boolean;
   canConfigurePlazos: boolean;
+  canManageSeguimientoExpedientes: boolean;
   allowedModules: string[];
   allowedDelegacionIds: number[];
   canAdminModules: boolean;
@@ -1621,6 +1669,13 @@ function sanitizeUserRow(u: any): AuthUser {
           : (u.canConfigurePlazos !== undefined && u.canConfigurePlazos !== null
               ? Boolean(u.canConfigurePlazos)
               : u.rol === 'Administrador')),
+    canManageSeguimientoExpedientes: isSuper
+      ? true
+      : (isReadOnly
+          ? false
+          : (u.canManageSeguimientoExpedientes !== undefined && u.canManageSeguimientoExpedientes !== null
+              ? Boolean(u.canManageSeguimientoExpedientes)
+              : u.rol === 'Administrador' || u.rol === 'Encargado de Seguimiento')),
     allowedModules: isSuper ? allowedModules : allowedModules.filter((m) => m !== 'auditoria'),
     allowedDelegacionIds,
     canAdminModules: isSuper ? true : (isReadOnly ? false : Boolean(u.canAdminModules)),
@@ -3483,14 +3538,16 @@ function setupApiRoutes(app: express.Express) {
     const canGrantChangePw = actor.rol === 'superusuario' || actor.canChangeUserPasswords;
     const canGrantManage2FA = actor.rol === 'superusuario' || actor.canManageUser2FA;
     const canGrantConfigurePlazos = actor.rol === 'superusuario' || actor.canConfigurePlazos;
+    const canGrantSeguimiento = actor.rol === 'superusuario' || actor.canManageSeguimientoExpedientes;
     const grantedChangePw = isSuper ? 1 : (isReadOnly ? 0 : (canGrantChangePw && u.canChangeUserPasswords ? 1 : 0));
     const grantedManage2FA = isSuper ? 1 : (isReadOnly ? 0 : (canGrantManage2FA && u.canManageUser2FA ? 1 : 0));
     const grantedConfigurePlazos = isSuper ? 1 : (isReadOnly ? 0 : (canGrantConfigurePlazos && u.canConfigurePlazos ? 1 : 0));
+    const grantedSeguimiento = isSuper ? 1 : (isReadOnly ? 0 : (canGrantSeguimiento && u.canManageSeguimientoExpedientes ? 1 : 0));
 
     try {
       const stmt = db.prepare(`
-        INSERT INTO users (username, email, password, nombreApellido, rol, delegacionId, canCreate, canEdit, canDelete, readOnly, canExport, canResetCounters, canChangeUserPasswords, canManageUser2FA, canConfigurePlazos, allowedModules, allowedDelegacionIds, canAdminModules)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO users (username, email, password, nombreApellido, rol, delegacionId, canCreate, canEdit, canDelete, readOnly, canExport, canResetCounters, canChangeUserPasswords, canManageUser2FA, canConfigurePlazos, canManageSeguimientoExpedientes, allowedModules, allowedDelegacionIds, canAdminModules)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `);
       const info = stmt.run(
         cleanUsername,
@@ -3508,6 +3565,7 @@ function setupApiRoutes(app: express.Express) {
         grantedChangePw,
         grantedManage2FA,
         grantedConfigurePlazos,
+        grantedSeguimiento,
         JSON.stringify(safeMods),
         JSON.stringify(safeDelIds),
         isSuper ? 1 : (isReadOnly ? 0 : (actor.rol === 'superusuario' && u.canAdminModules ? 1 : 0))
@@ -3566,9 +3624,11 @@ function setupApiRoutes(app: express.Express) {
     const canGrantChangePw = actor.rol === 'superusuario' || actor.canChangeUserPasswords;
     const canGrantManage2FA = actor.rol === 'superusuario' || actor.canManageUser2FA;
     const canGrantConfigurePlazos = actor.rol === 'superusuario' || actor.canConfigurePlazos;
+    const canGrantSeguimiento = actor.rol === 'superusuario' || actor.canManageSeguimientoExpedientes;
     const nextChangePw = isSuper ? 1 : (isReadOnly ? 0 : (canGrantChangePw ? (u.canChangeUserPasswords ? 1 : 0) : (existing.canChangeUserPasswords ? 1 : 0)));
     const nextManage2FA = isSuper ? 1 : (isReadOnly ? 0 : (canGrantManage2FA ? (u.canManageUser2FA ? 1 : 0) : (existing.canManageUser2FA ? 1 : 0)));
     const nextConfigurePlazos = isSuper ? 1 : (isReadOnly ? 0 : (canGrantConfigurePlazos ? (u.canConfigurePlazos ? 1 : 0) : (existing.canConfigurePlazos ? 1 : 0)));
+    const nextSeguimiento = isSuper ? 1 : (isReadOnly ? 0 : (canGrantSeguimiento ? (u.canManageSeguimientoExpedientes ? 1 : 0) : (existing.canManageSeguimientoExpedientes ? 1 : 0)));
 
     try {
       const stmt = db.prepare(`
@@ -3588,6 +3648,7 @@ function setupApiRoutes(app: express.Express) {
           canChangeUserPasswords = ?,
           canManageUser2FA = ?,
           canConfigurePlazos = ?,
+          canManageSeguimientoExpedientes = ?,
           allowedModules = ?,
           allowedDelegacionIds = ?,
           canAdminModules = ?
@@ -3609,6 +3670,7 @@ function setupApiRoutes(app: express.Express) {
         nextChangePw,
         nextManage2FA,
         nextConfigurePlazos,
+        nextSeguimiento,
         JSON.stringify(safeMods),
         JSON.stringify(safeDelIds),
         isSuper ? 1 : (isReadOnly ? 0 : (actor.rol === 'superusuario' ? (u.canAdminModules ? 1 : 0) : (existing.canAdminModules ? 1 : 0))),
@@ -3897,6 +3959,7 @@ function setupApiRoutes(app: express.Express) {
         canChangeUserPasswords: isSuper ? true : (isReadOnly ? false : Boolean(r.canChangeUserPasswords)),
         canManageUser2FA: isSuper ? true : (isReadOnly ? false : Boolean(r.canManageUser2FA)),
         canConfigurePlazos: isSuper ? true : (isReadOnly ? false : Boolean(r.canConfigurePlazos)),
+        canManageSeguimientoExpedientes: isSuper ? true : (isReadOnly ? false : Boolean(r.canManageSeguimientoExpedientes)),
         allowedModules: typeof r.allowedModules === 'string'
           ? (() => { try { return JSON.parse(r.allowedModules); } catch { return []; } })()
           : (Array.isArray(r.allowedModules) ? r.allowedModules : []),
@@ -3926,10 +3989,11 @@ function setupApiRoutes(app: express.Express) {
     const canGrantChangePw = actor.rol === 'superusuario' || actor.canChangeUserPasswords;
     const canGrantManage2FA = actor.rol === 'superusuario' || actor.canManageUser2FA;
     const canGrantConfigurePlazos = actor.rol === 'superusuario' || actor.canConfigurePlazos;
+    const canGrantSeguimiento = actor.rol === 'superusuario' || actor.canManageSeguimientoExpedientes;
     try {
       const stmt = db.prepare(`
-        INSERT INTO custom_roles (nombre, descripcion, canCreate, canEdit, canDelete, readOnly, canExport, canResetCounters, canChangeUserPasswords, canManageUser2FA, canConfigurePlazos, allowedModules, allDelegacionesAccess, canAdminModules, isSystem, createdAt)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+        INSERT INTO custom_roles (nombre, descripcion, canCreate, canEdit, canDelete, readOnly, canExport, canResetCounters, canChangeUserPasswords, canManageUser2FA, canConfigurePlazos, canManageSeguimientoExpedientes, allowedModules, allDelegacionesAccess, canAdminModules, isSystem, createdAt)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
       `);
       const info = stmt.run(
         roleName,
@@ -3943,6 +4007,7 @@ function setupApiRoutes(app: express.Express) {
         isReadOnly ? 0 : (canGrantChangePw && r.canChangeUserPasswords ? 1 : 0),
         isReadOnly ? 0 : (canGrantManage2FA && r.canManageUser2FA ? 1 : 0),
         isReadOnly ? 0 : (canGrantConfigurePlazos && r.canConfigurePlazos ? 1 : 0),
+        isReadOnly ? 0 : (canGrantSeguimiento && r.canManageSeguimientoExpedientes ? 1 : 0),
         JSON.stringify(safeMods),
         actor.rol === 'superusuario' && r.allDelegacionesAccess ? 1 : 0,
         isReadOnly ? 0 : (actor.rol === 'superusuario' && r.canAdminModules ? 1 : 0),
@@ -3976,6 +4041,7 @@ function setupApiRoutes(app: express.Express) {
     const canGrantChangePw = actor.rol === 'superusuario' || actor.canChangeUserPasswords;
     const canGrantManage2FA = actor.rol === 'superusuario' || actor.canManageUser2FA;
     const canGrantConfigurePlazos = actor.rol === 'superusuario' || actor.canConfigurePlazos;
+    const canGrantSeguimiento = actor.rol === 'superusuario' || actor.canManageSeguimientoExpedientes;
 
     try {
       const stmt = db.prepare(`
@@ -3991,6 +4057,7 @@ function setupApiRoutes(app: express.Express) {
           canChangeUserPasswords = ?,
           canManageUser2FA = ?,
           canConfigurePlazos = ?,
+          canManageSeguimientoExpedientes = ?,
           allowedModules = ?,
           allDelegacionesAccess = ?,
           canAdminModules = ?
@@ -4008,6 +4075,7 @@ function setupApiRoutes(app: express.Express) {
         isSuper ? 1 : (isReadOnly ? 0 : (canGrantChangePw ? (r.canChangeUserPasswords ? 1 : 0) : (existing.canChangeUserPasswords ? 1 : 0))),
         isSuper ? 1 : (isReadOnly ? 0 : (canGrantManage2FA ? (r.canManageUser2FA ? 1 : 0) : (existing.canManageUser2FA ? 1 : 0))),
         isSuper ? 1 : (isReadOnly ? 0 : (canGrantConfigurePlazos ? (r.canConfigurePlazos ? 1 : 0) : (existing.canConfigurePlazos ? 1 : 0))),
+        isSuper ? 1 : (isReadOnly ? 0 : (canGrantSeguimiento ? (r.canManageSeguimientoExpedientes ? 1 : 0) : (existing.canManageSeguimientoExpedientes ? 1 : 0))),
         JSON.stringify(safeMods),
         isSuper ? 1 : (actor.rol === 'superusuario' ? (r.allDelegacionesAccess ? 1 : 0) : (existing.allDelegacionesAccess ? 1 : 0)),
         isSuper ? 1 : (isReadOnly ? 0 : (actor.rol === 'superusuario' ? (r.canAdminModules ? 1 : 0) : (existing.canAdminModules ? 1 : 0))),
@@ -4187,20 +4255,21 @@ function setupApiRoutes(app: express.Express) {
       if (errMsg) return res.status(403).json({ error: errMsg });
 
       const existing = el.id
-        ? (db.prepare('SELECT custodiaEstado, custodiaUsuarioId, custodiaUsuarioNombre, custodiaPendienteParaUserId, custodiaPendienteParaNombre, custodiaDesde, custodiaDepositoUbicacion, custodiaDepositoFecha, custodiaUltimoMotivo FROM elementos_peritados WHERE id = ?').get(Number(el.id)) as any)
+        ? (db.prepare('SELECT custodiaEstado, custodiaUsuarioId, custodiaUsuarioNombre, custodiaPendienteParaUserId, custodiaPendienteParaNombre, custodiaDesde, custodiaDepositoUbicacion, custodiaDepositoFecha, custodiaUltimoMotivo, custodiaDestinoExterno, custodiaNotaOficio, custodiaRecibeNombre, custodiaCargoAceptadoAt, custodiaCargoAceptadoPor FROM elementos_peritados WHERE id = ?').get(Number(el.id)) as any)
         : null;
 
       const nowIso = new Date().toISOString();
       const stmt = db.prepare(`
         INSERT OR REPLACE INTO elementos_peritados (
           id, expedienteId, expedienteNro, anio, caratula, fechaIngreso, fechaPericia,
-          informeTecnicoNro, personalDiligenciamiento, operador, elemento, marca, modelo,
+          informeTecnicoNro, personalDiligenciamiento, peritoFirmante, operador, elemento, marca, modelo,
           serie, imei, tareaRealizada, capacidad, color, estadoFisico, colorEstado, precinto, claveAcceso,
           estadoPericia, resultadoDetalle, observaciones, createdAt, updatedAt, delegacionId,
           custodiaEstado, custodiaUsuarioId, custodiaUsuarioNombre, custodiaPendienteParaUserId,
-          custodiaPendienteParaNombre, custodiaDesde, custodiaDepositoUbicacion, custodiaDepositoFecha, custodiaUltimoMotivo
+          custodiaPendienteParaNombre, custodiaDesde, custodiaDepositoUbicacion, custodiaDepositoFecha, custodiaUltimoMotivo,
+          custodiaDestinoExterno, custodiaNotaOficio, custodiaRecibeNombre, custodiaCargoAceptadoAt, custodiaCargoAceptadoPor
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `);
       const info = stmt.run(
         el.id || null,
@@ -4212,6 +4281,7 @@ function setupApiRoutes(app: express.Express) {
         el.fechaPericia || '',
         el.informeTecnicoNro || '',
         el.personalDiligenciamiento || '',
+        el.peritoFirmante || '',
         el.operador || '',
         el.elemento || '',
         el.marca || '',
@@ -4239,7 +4309,12 @@ function setupApiRoutes(app: express.Express) {
         el.custodiaDesde !== undefined ? el.custodiaDesde : (existing?.custodiaDesde ?? null),
         el.custodiaDepositoUbicacion !== undefined ? el.custodiaDepositoUbicacion : (existing?.custodiaDepositoUbicacion ?? null),
         el.custodiaDepositoFecha !== undefined ? el.custodiaDepositoFecha : (existing?.custodiaDepositoFecha ?? null),
-        el.custodiaUltimoMotivo !== undefined ? el.custodiaUltimoMotivo : (existing?.custodiaUltimoMotivo ?? null)
+        el.custodiaUltimoMotivo !== undefined ? el.custodiaUltimoMotivo : (existing?.custodiaUltimoMotivo ?? null),
+        el.custodiaDestinoExterno !== undefined ? el.custodiaDestinoExterno : (existing?.custodiaDestinoExterno ?? null),
+        el.custodiaNotaOficio !== undefined ? el.custodiaNotaOficio : (existing?.custodiaNotaOficio ?? null),
+        el.custodiaRecibeNombre !== undefined ? el.custodiaRecibeNombre : (existing?.custodiaRecibeNombre ?? null),
+        el.custodiaCargoAceptadoAt !== undefined ? el.custodiaCargoAceptadoAt : (existing?.custodiaCargoAceptadoAt ?? null),
+        el.custodiaCargoAceptadoPor !== undefined ? el.custodiaCargoAceptadoPor : (existing?.custodiaCargoAceptadoPor ?? null)
       );
       res.json({ id: el.id || info.lastInsertRowid, success: true });
     } catch (err: any) {
@@ -4261,7 +4336,7 @@ function setupApiRoutes(app: express.Express) {
       const stmt = db.prepare(`
         UPDATE elementos_peritados SET
           expedienteId = ?, expedienteNro = ?, anio = ?, caratula = ?, fechaIngreso = ?, fechaPericia = ?,
-          informeTecnicoNro = ?, personalDiligenciamiento = ?, operador = ?, elemento = ?, marca = ?, modelo = ?,
+          informeTecnicoNro = ?, personalDiligenciamiento = ?, peritoFirmante = ?, operador = ?, elemento = ?, marca = ?, modelo = ?,
           serie = ?, imei = ?, tareaRealizada = ?, capacidad = ?, color = ?, estadoFisico = ?, colorEstado = ?, precinto = ?, claveAcceso = ?,
           estadoPericia = ?, resultadoDetalle = ?, observaciones = ?, updatedAt = ?, delegacionId = ?
         WHERE id = ?
@@ -4275,6 +4350,7 @@ function setupApiRoutes(app: express.Express) {
         el.fechaPericia || '',
         el.informeTecnicoNro || '',
         el.personalDiligenciamiento || '',
+        el.peritoFirmante || '',
         el.operador || '',
         el.elemento || '',
         el.marca || '',
@@ -4388,7 +4464,16 @@ function setupApiRoutes(app: express.Express) {
       const actor = req.authUser!;
       const body = req.body || {};
       const accion = String(body.accion || '').toUpperCase().trim();
-      const validAcciones = ['DESIGNACION', 'ACEPTAR', 'RECHAZAR', 'TRANSFERIR', 'DEPOSITO', 'RETIRAR_DEPOSITO'];
+      const validAcciones = [
+        'DESIGNACION',
+        'ACEPTAR',
+        'RECHAZAR',
+        'TRANSFERIR',
+        'DEPOSITO',
+        'RETIRAR_DEPOSITO',
+        'ELEVAR_CON_SECUESTROS',
+        'DEVOLVER_SIN_PERITAR'
+      ];
       if (!validAcciones.includes(accion)) {
         return res.status(400).json({ error: 'Acción de custodia inválida.' });
       }
@@ -4405,7 +4490,14 @@ function setupApiRoutes(app: express.Express) {
       const expedienteId = body.expedienteId ? parsePositiveId(String(body.expedienteId)) : null;
       const informeTecnicoNro = String(body.informeTecnicoNro || '').trim();
       const targetUserId = body.targetUserId ? parsePositiveId(String(body.targetUserId)) : null;
-      const ubicacionDeposito = String(body.ubicacionDeposito || '').trim();
+      const ubicacionDeposito = String(body.ubicacionDeposito || '').trim().slice(0, 300);
+      const destinoExterno = String(body.destinoExterno || '').trim().slice(0, 300);
+      const notaOficio = String(body.notaOficio || '').trim().slice(0, 120);
+      const recibeNombre = String(body.recibeNombre || '').trim().slice(0, 200);
+      const fechaMovimiento = String(body.fechaMovimiento || '').trim().slice(0, 30);
+      const horaMovimiento = String(body.horaMovimiento || '').trim().slice(0, 20);
+      const marcarInformeElevado = body.marcarInformeElevado !== false;
+      const aceptarCargo = body.aceptarCargo !== false;
       const observaciones = String(body.observaciones || '').trim().slice(0, 1000);
       const notifyTarget = body.notifyTarget !== false;
 
@@ -4420,11 +4512,33 @@ function setupApiRoutes(app: express.Express) {
       if ((accion === 'TRANSFERIR' || accion === 'DESIGNACION') && !targetUser && !String(body.targetUserLabel || '').trim()) {
         return res.status(400).json({ error: 'Debe seleccionar el usuario destinatario.' });
       }
+      if (accion === 'ACEPTAR' && !aceptarCargo) {
+        return res.status(400).json({ error: 'Debe confirmar la aceptación expresa del cargo para recibir los elementos.' });
+      }
       if (accion === 'RECHAZAR' && !observaciones) {
         return res.status(400).json({ error: 'Debe indicar el motivo del rechazo.' });
       }
       if (accion === 'DEPOSITO' && !ubicacionDeposito) {
         return res.status(400).json({ error: 'Debe indicar la ubicación en Depósito de Secuestro.' });
+      }
+      if (accion === 'ELEVAR_CON_SECUESTROS') {
+        if (!destinoExterno) {
+          return res.status(400).json({ error: 'Debe indicar el Juzgado o Dependencia de destino.' });
+        }
+        if (!recibeNombre) {
+          return res.status(400).json({ error: 'Debe indicar el personal que recibe o retira el informe y los secuestros.' });
+        }
+      }
+      if (accion === 'DEVOLVER_SIN_PERITAR') {
+        if (!destinoExterno) {
+          return res.status(400).json({ error: 'Debe indicar el Juzgado o Dependencia a la que se devuelve el elemento.' });
+        }
+        if (!recibeNombre) {
+          return res.status(400).json({ error: 'Debe indicar quién recibe o retira el elemento devuelto.' });
+        }
+        if (!observaciones) {
+          return res.status(400).json({ error: 'Debe indicar el motivo por el cual se devuelve sin realizar la pericia.' });
+        }
       }
 
       // Check permissions: Read-only users can still ACCEPT/REJECT items assigned specifically to them
@@ -4435,12 +4549,17 @@ function setupApiRoutes(app: express.Express) {
 
       const nowIso = new Date().toISOString();
       const nowD = new Date();
-      const fechaHoyStr = `${String(nowD.getDate()).padStart(2, '0')}/${String(nowD.getMonth() + 1).padStart(2, '0')}/${nowD.getFullYear()} ${String(nowD.getHours()).padStart(2, '0')}:${String(nowD.getMinutes()).padStart(2, '0')}`;
+      const fechaSoloHoy = `${String(nowD.getDate()).padStart(2, '0')}/${String(nowD.getMonth() + 1).padStart(2, '0')}/${nowD.getFullYear()}`;
+      const horaSoloHoy = `${String(nowD.getHours()).padStart(2, '0')}:${String(nowD.getMinutes()).padStart(2, '0')}`;
+      const fechaHoyStr = `${fechaSoloHoy} ${horaSoloHoy}`;
+      const effFechaMov = fechaMovimiento || fechaSoloHoy;
+      const effHoraMov = horaMovimiento || horaSoloHoy;
       const actorName = String(actor.nombreApellido || actor.username || 'Usuario');
       const targetName = targetUser
         ? String(targetUser.nombreApellido || targetUser.username)
         : String(body.targetUserLabel || '').trim();
-      const isAdminOrSuper = actor.rol === 'superusuario' || actor.rol === 'Administrador' || actor.rol === 'Jefe de Turno';
+      const isSuper = actor.rol === 'superusuario';
+      const isAdminOrSuper = isSuper || actor.rol === 'Administrador' || actor.rol === 'Jefe de Turno';
 
       const elems: any[] =
         elementoIds.length > 0
@@ -4454,10 +4573,17 @@ function setupApiRoutes(app: express.Express) {
           return res.status(403).json({ error: 'Sin acceso a elementos de otra delegación.' });
         }
         if (accion === 'ACEPTAR' || accion === 'RECHAZAR') {
+          const hasSpecificRecipient = Boolean(el.custodiaPendienteParaUserId);
           const isPendingRecipient = Number(el.custodiaPendienteParaUserId) === Number(actor.id);
-          if (!isPendingRecipient && !isAdminOrSuper) {
+          if (hasSpecificRecipient) {
+            if (!isPendingRecipient && !isSuper) {
+              return res.status(403).json({
+                error: `Solo el usuario receptor designado (${el.custodiaPendienteParaNombre || 'destinatario'}) debe aceptar o rechazar el cargo de estos elementos.`
+              });
+            }
+          } else if (!isAdminOrSuper) {
             return res.status(403).json({
-              error: 'Solo el usuario destinatario designado (o un Administrador/Superusuario) puede aceptar o rechazar estos elementos.'
+              error: 'Solo el usuario destinatario designado o un Administrador/Superusuario puede aceptar o rechazar estos elementos.'
             });
           }
         }
@@ -4528,10 +4654,12 @@ function setupApiRoutes(app: express.Express) {
                 custodiaDesde = ?,
                 custodiaDepositoUbicacion = NULL,
                 custodiaDepositoFecha = NULL,
+                custodiaCargoAceptadoAt = ?,
+                custodiaCargoAceptadoPor = ?,
                 custodiaUltimoMotivo = ?,
                 updatedAt = ?
               WHERE id = ?
-            `).run(actor.id, actorName, nowIso, observaciones || 'Recepción aceptada conforme', nowIso, el.id);
+            `).run(actor.id, actorName, nowIso, nowIso, actorName, observaciones || 'Cargo y recepción aceptados conforme', nowIso, el.id);
 
             insMov.run(
               el.id,
@@ -4543,7 +4671,7 @@ function setupApiRoutes(app: express.Express) {
               actor.id,
               actorName,
               null,
-              observaciones || 'Recepción aceptada bajo custodia activa',
+              observaciones ? `Cargo aceptado. ${observaciones}` : 'Cargo y recepción física aceptados bajo custodia activa',
               actor.id,
               actorName,
               el.delegacionId || resolvedDelId,
@@ -4699,6 +4827,126 @@ function setupApiRoutes(app: express.Express) {
               el.delegacionId || resolvedDelId,
               nowIso
             );
+          } else if (accion === 'ELEVAR_CON_SECUESTROS') {
+            const destLabel = recibeNombre ? `${destinoExterno} (Recibe: ${recibeNombre})` : destinoExterno;
+            const detailObs = [
+              notaOficio ? `Nota/Oficio: ${notaOficio}` : '',
+              `Fecha: ${effFechaMov} ${effHoraMov}`,
+              observaciones || 'Informe técnico elevado junto con los elementos secuestrados'
+            ]
+              .filter(Boolean)
+              .join(' • ');
+
+            db.prepare(`
+              UPDATE elementos_peritados SET
+                custodiaEstado = 'ELEVADO_JUZGADO',
+                custodiaUsuarioId = NULL,
+                custodiaUsuarioNombre = NULL,
+                custodiaPendienteParaUserId = NULL,
+                custodiaPendienteParaNombre = NULL,
+                custodiaDesde = ?,
+                custodiaDepositoUbicacion = NULL,
+                custodiaDepositoFecha = NULL,
+                custodiaDestinoExterno = ?,
+                custodiaNotaOficio = ?,
+                custodiaRecibeNombre = ?,
+                estadoPericia = CASE WHEN estadoPericia = 'Devuelto sin peritar' THEN estadoPericia ELSE 'Entregado' END,
+                custodiaUltimoMotivo = ?,
+                updatedAt = ?
+              WHERE id = ?
+            `).run(nowIso, destinoExterno, notaOficio || null, recibeNombre, detailObs, nowIso, el.id);
+
+            insMov.run(
+              el.id,
+              el.expedienteId || resolvedExpId,
+              resolvedInfNro || el.informeTecnicoNro || '',
+              'ELEVACION_SECUESTROS',
+              prevHolderId || actor.id,
+              prevHolderName || actorName,
+              null,
+              destLabel,
+              null,
+              detailObs,
+              actor.id,
+              actorName,
+              el.delegacionId || resolvedDelId,
+              nowIso
+            );
+          } else if (accion === 'DEVOLVER_SIN_PERITAR') {
+            const destLabel = recibeNombre ? `${destinoExterno} (Recibe: ${recibeNombre})` : destinoExterno;
+            const detailObs = [
+              notaOficio ? `Nota/Oficio: ${notaOficio}` : '',
+              `Fecha: ${effFechaMov} ${effHoraMov}`,
+              `Motivo s/peritar: ${observaciones}`
+            ]
+              .filter(Boolean)
+              .join(' • ');
+
+            db.prepare(`
+              UPDATE elementos_peritados SET
+                custodiaEstado = 'DEVUELTO_SIN_PERITAR',
+                estadoPericia = 'Devuelto sin peritar',
+                custodiaUsuarioId = NULL,
+                custodiaUsuarioNombre = NULL,
+                custodiaPendienteParaUserId = NULL,
+                custodiaPendienteParaNombre = NULL,
+                custodiaDesde = ?,
+                custodiaDepositoUbicacion = NULL,
+                custodiaDepositoFecha = NULL,
+                custodiaDestinoExterno = ?,
+                custodiaNotaOficio = ?,
+                custodiaRecibeNombre = ?,
+                custodiaUltimoMotivo = ?,
+                updatedAt = ?
+              WHERE id = ?
+            `).run(nowIso, destinoExterno, notaOficio || null, recibeNombre, detailObs, nowIso, el.id);
+
+            insMov.run(
+              el.id,
+              el.expedienteId || resolvedExpId,
+              resolvedInfNro || el.informeTecnicoNro || '',
+              'DEVOLUCION_SIN_PERITAR',
+              prevHolderId || actor.id,
+              prevHolderName || actorName,
+              null,
+              destLabel,
+              null,
+              detailObs,
+              actor.id,
+              actorName,
+              el.delegacionId || resolvedDelId,
+              nowIso
+            );
+          }
+        }
+
+        // If elevated with seized items, update the linked expediente status & metadata too
+        if (accion === 'ELEVAR_CON_SECUESTROS' && resolvedExpId && marcarInformeElevado) {
+          const expRow = db.prepare('SELECT id, customFieldsJson, nroNotaElevacion FROM expedientes WHERE id = ?').get(resolvedExpId) as any;
+          if (expRow) {
+            const customObj = parseJsonSafe<Record<string, any>>(expRow.customFieldsJson, {});
+            customObj.condicionElevacion = 'Entregado';
+            customObj.horaElevacion = effHoraMov;
+            customObj.personalRecibeAjeno = recibeNombre;
+            customObj.destinoElevacion = destinoExterno;
+            customObj.secuestrosElevados = true;
+            db.prepare(`
+              UPDATE expedientes SET
+                estado = 'Elevado',
+                fechaElevacion = ?,
+                horaElevacion = ?,
+                nroNotaElevacion = ?,
+                personalRecibeAjeno = ?,
+                customFieldsJson = ?
+              WHERE id = ?
+            `).run(
+              effFechaMov,
+              effHoraMov,
+              notaOficio || expRow.nroNotaElevacion || '',
+              recibeNombre,
+              JSON.stringify(customObj),
+              resolvedExpId
+            );
           }
         }
 
@@ -4724,7 +4972,7 @@ function setupApiRoutes(app: express.Express) {
                 ? `Designación y elementos por aceptar — ${infLabel}`
                 : `Designación para confeccionar informe — ${infLabel}`,
               elems.length > 0
-                ? `${actorName} te designó para confeccionar ${infLabel} con ${elems.length} elemento(s): ${elemResumen}. Debes aceptar la recepción.${observaciones ? ` Motivo: ${observaciones}` : ''}`
+                ? `${actorName} te designó para confeccionar ${infLabel} con ${elems.length} elemento(s): ${elemResumen}. Debes aceptar el cargo y la recepción física.${observaciones ? ` Motivo: ${observaciones}` : ''}`
                 : `${actorName} te designó para confeccionar ${infLabel}.${observaciones ? ` Detalle: ${observaciones}` : ''}`,
               'informes_tecnicos',
               resolvedExpId,
@@ -4741,8 +4989,8 @@ function setupApiRoutes(app: express.Express) {
               targetName,
               'CUSTODIA_TRANSFERENCIA',
               'URGENTE',
-              `Transferencia de elementos pendiente — ${infLabel}`,
-              `${actorName} te envió ${elems.length} elemento(s) (${elemResumen}) correspondiente(s) a ${infLabel}. Debes aceptar o rechazar la recepción.${observaciones ? ` Motivo: ${observaciones}` : ''}`,
+              `Cargo y transferencia pendiente — ${infLabel}`,
+              `${actorName} te envió ${elems.length} elemento(s) (${elemResumen}) correspondiente(s) a ${infLabel}. Debes aceptar el cargo o rechazar la recepción.${observaciones ? ` Motivo: ${observaciones}` : ''}`,
               'informes_tecnicos',
               resolvedExpId,
               resolvedInfNro,
@@ -4826,6 +5074,40 @@ function setupApiRoutes(app: express.Express) {
               resolvedDelId,
               nowIso
             );
+          } else if (accion === 'ELEVAR_CON_SECUESTROS') {
+            insNotif.run(
+              null,
+              'División',
+              'CUSTODIA_ELEVADA',
+              'NORMAL',
+              `Elevado con secuestros al Juzgado/Dep. — ${infLabel}`,
+              `${actorName} elevó ${infLabel} con ${elems.length} elemento(s) (${elemResumen}) a ${destinoExterno}. Recibió: ${recibeNombre}.${notaOficio ? ` Nota/Oficio: ${notaOficio}.` : ''}`,
+              'informes_tecnicos',
+              resolvedExpId,
+              resolvedInfNro,
+              elIdsJson,
+              actor.id,
+              actorName,
+              resolvedDelId,
+              nowIso
+            );
+          } else if (accion === 'DEVOLVER_SIN_PERITAR') {
+            insNotif.run(
+              null,
+              'División',
+              'CUSTODIA_DEVUELTA_SIN_PERITAR',
+              'IMPORTANTE',
+              `Elemento devuelto sin peritar — ${infLabel}`,
+              `${actorName} devolvió ${elems.length} elemento(s) (${elemResumen}) sin realizar la pericia a ${destinoExterno}. Recibió: ${recibeNombre}. Motivo: ${observaciones}`,
+              'informes_tecnicos',
+              resolvedExpId,
+              resolvedInfNro,
+              elIdsJson,
+              actor.id,
+              actorName,
+              resolvedDelId,
+              nowIso
+            );
           }
         }
       });
@@ -4838,8 +5120,8 @@ function setupApiRoutes(app: express.Express) {
         modulo: 'Cadena de Custodia',
         entidad: 'elementos_peritados',
         entidadId: elems.map((e) => e.id).join(',') || String(resolvedExpId || ''),
-        descripcion: `${actorName} ejecutó ${accion} sobre ${elems.length} elemento(s) (${resolvedInfNro || 'sin N°'})${targetName ? ` → ${targetName}` : ''}${ubicacionDeposito ? ` [${ubicacionDeposito}]` : ''}`,
-        detalles: { accion, elementoIds: elems.map((e) => e.id), informeTecnicoNro: resolvedInfNro, targetUserId, ubicacionDeposito, observaciones },
+        descripcion: `${actorName} ejecutó ${accion} sobre ${elems.length} elemento(s) (${resolvedInfNro || 'sin N°'})${targetName ? ` → ${targetName}` : ''}${destinoExterno ? ` → ${destinoExterno}` : ''}${ubicacionDeposito ? ` [${ubicacionDeposito}]` : ''}`,
+        detalles: { accion, elementoIds: elems.map((e) => e.id), informeTecnicoNro: resolvedInfNro, targetUserId, ubicacionDeposito, destinoExterno, notaOficio, recibeNombre, observaciones },
         usuario: actor.username,
         usuarioNombre: actor.nombreApellido,
         usuarioRol: actor.rol,
@@ -4850,6 +5132,168 @@ function setupApiRoutes(app: express.Express) {
       res.json({ success: true, updatedCount: elems.length });
     } catch (err: any) {
       console.error('[POST /api/custodia/accion error]:', err.message);
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  // Administración de Seguimiento de Expedientes (rol específico Encargado de Seguimiento / superusuario / permiso)
+  app.post('/api/seguimiento/accion', requireAuth, (req: AuthedRequest, res: Response) => {
+    try {
+      const actor = req.authUser!;
+      const canManage =
+        actor.rol === 'superusuario' ||
+        (!actor.readOnly && Boolean(actor.canManageSeguimientoExpedientes));
+      if (!canManage) {
+        return res.status(403).json({
+          error: 'No posee el rol o permiso de Encargado de Seguimiento de Expedientes para realizar esta acción.'
+        });
+      }
+
+      const body = req.body || {};
+      const expedienteId = parsePositiveId(String(body.expedienteId || ''));
+      if (!expedienteId) {
+        return res.status(400).json({ error: 'Expediente inválido.' });
+      }
+      const accion = String(body.accion || '').toUpperCase().trim();
+      const validAcciones = ['ACTUALIZAR_ESTADO', 'REGISTRAR_NOVEDAD', 'ASIGNAR_CONTROL', 'TOGGLE_ALERTA'];
+      if (!validAcciones.includes(accion)) {
+        return res.status(400).json({ error: 'Acción de seguimiento inválida.' });
+      }
+
+      const exp = db.prepare('SELECT * FROM expedientes WHERE id = ?').get(expedienteId) as any;
+      if (!exp) {
+        return res.status(404).json({ error: 'Expediente no encontrado.' });
+      }
+      if (!canAccessDelegacion(actor, exp.delegacionId || 1)) {
+        return res.status(403).json({ error: 'Sin acceso a expedientes de otra delegación.' });
+      }
+
+      const validEstados = ['Iniciado', 'En Trámite', 'Diligenciado', 'Elevado', 'Archivado'];
+      const validPrioridades = ['Normal', 'Urgente', 'Muy Urgente'];
+      const notaTexto = String(body.nota || '').trim().slice(0, 1200);
+      const customObj = parseJsonSafe<Record<string, any>>(exp.customFieldsJson, {});
+      const prevNotas: any[] = Array.isArray(customObj.seguimientoNotas) ? customObj.seguimientoNotas : [];
+      const nowIso = new Date().toISOString();
+      const nowD = new Date();
+      const fechaHoyStr = `${String(nowD.getDate()).padStart(2, '0')}/${String(nowD.getMonth() + 1).padStart(2, '0')}/${nowD.getFullYear()} ${String(nowD.getHours()).padStart(2, '0')}:${String(nowD.getMinutes()).padStart(2, '0')}`;
+      const actorName = String(actor.nombreApellido || actor.username || 'Usuario');
+
+      let nextEstado = exp.estado;
+      let nextPrioridad = exp.prioridad || 'Normal';
+      let noteType: 'NOVEDAD' | 'ESTADO' | 'CONTROL' | 'ALERTA' = 'NOVEDAD';
+      let summaryText = '';
+
+      if (accion === 'ACTUALIZAR_ESTADO') {
+        const requestedEstado = String(body.estado || '').trim();
+        if (requestedEstado && !validEstados.includes(requestedEstado)) {
+          return res.status(400).json({ error: 'Estado de expediente inválido.' });
+        }
+        if (requestedEstado) nextEstado = requestedEstado;
+        const requestedPrio = String(body.prioridad || '').trim();
+        if (requestedPrio && validPrioridades.includes(requestedPrio)) {
+          nextPrioridad = requestedPrio;
+        }
+        noteType = 'ESTADO';
+        summaryText = `Estado actualizado: ${exp.estado} → ${nextEstado}${nextPrioridad !== exp.prioridad ? ` • Prioridad: ${nextPrioridad}` : ''}${notaTexto ? `. ${notaTexto}` : ''}`;
+      } else if (accion === 'REGISTRAR_NOVEDAD') {
+        if (!notaTexto) {
+          return res.status(400).json({ error: 'Debe ingresar el detalle de la novedad de seguimiento.' });
+        }
+        noteType = 'NOVEDAD';
+        summaryText = notaTexto;
+      } else if (accion === 'ASIGNAR_CONTROL') {
+        const segResp = String(body.seguimientoResponsable || '').trim().slice(0, 200);
+        const segPaso = String(body.seguimientoProximoPaso || '').trim().slice(0, 400);
+        const segFecha = String(body.seguimientoFechaProximoControl || '').trim().slice(0, 30);
+        const requestedPrio = String(body.prioridad || '').trim();
+        if (requestedPrio && validPrioridades.includes(requestedPrio)) {
+          nextPrioridad = requestedPrio;
+        }
+        customObj.seguimientoResponsable = segResp;
+        customObj.seguimientoProximoPaso = segPaso;
+        customObj.seguimientoFechaProximoControl = segFecha;
+        if (typeof body.seguimientoAlerta === 'boolean') {
+          customObj.seguimientoAlerta = body.seguimientoAlerta;
+        }
+        noteType = 'CONTROL';
+        summaryText = [
+          segResp ? `Responsable de control: ${segResp}` : '',
+          segPaso ? `Próximo paso: ${segPaso}` : '',
+          segFecha ? `Fecha control: ${segFecha}` : '',
+          notaTexto || ''
+        ]
+          .filter(Boolean)
+          .join(' • ') || 'Control de seguimiento actualizado';
+      } else if (accion === 'TOGGLE_ALERTA') {
+        const nextAlert = typeof body.seguimientoAlerta === 'boolean' ? body.seguimientoAlerta : !Boolean(customObj.seguimientoAlerta);
+        customObj.seguimientoAlerta = nextAlert;
+        noteType = 'ALERTA';
+        summaryText = `${nextAlert ? 'Alerta de seguimiento ACTIVADA' : 'Alerta de seguimiento DESACTIVADA'}${notaTexto ? `: ${notaTexto}` : ''}`;
+      }
+
+      const newNote = {
+        id: `seg_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        fecha: fechaHoyStr,
+        autor: actorName,
+        tipo: noteType,
+        texto: summaryText,
+        ...(accion === 'ACTUALIZAR_ESTADO' ? { etapaAnterior: exp.estado, etapaNueva: nextEstado } : {})
+      };
+      customObj.seguimientoNotas = [newNote, ...prevNotas].slice(0, 100);
+
+      db.prepare(`
+        UPDATE expedientes SET
+          estado = ?,
+          prioridad = ?,
+          customFieldsJson = ?
+        WHERE id = ?
+      `).run(nextEstado, nextPrioridad, JSON.stringify(customObj), expedienteId);
+
+      // Optional division notification when alert is enabled or estado updated
+      if (body.notifyResponsable && (accion === 'TOGGLE_ALERTA' || accion === 'ASIGNAR_CONTROL' || accion === 'ACTUALIZAR_ESTADO')) {
+        const expLabel = customObj.isFaltaOficio ? `Causa sin Oficio #${expedienteId}` : `Expte. ${exp.nroExpediente}/${exp.anio}`;
+        db.prepare(`
+          INSERT INTO notificaciones (
+            userId, usuarioNombre, tipo, prioridad, titulo, mensaje,
+            moduloDestino, expedienteId, informeTecnicoNro, elementoIdsJson,
+            leida, creadoPorUserId, creadoPorNombre, delegacionId, createdAt
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)
+        `).run(
+          null,
+          customObj.seguimientoResponsable || 'División',
+          'SEGUIMIENTO_ACTUALIZADO',
+          customObj.seguimientoAlerta ? 'URGENTE' : 'NORMAL',
+          `Seguimiento actualizado — ${expLabel}`,
+          `${actorName}: ${summaryText}`,
+          'seguimiento_expedientes',
+          expedienteId,
+          customObj.informeTecnicoNro || '',
+          '[]',
+          actor.id,
+          actorName,
+          exp.delegacionId || 1,
+          nowIso
+        );
+      }
+
+      recordAuditLog({
+        categoria: 'MODIFICACION',
+        operacion: `SEGUIMIENTO_${accion}`,
+        modulo: 'Seguimiento de Expedientes',
+        entidad: 'expedientes',
+        entidadId: String(expedienteId),
+        descripcion: `${actorName} ejecutó ${accion} en Expte. ${exp.nroExpediente || 'S/N'}/${exp.anio || ''}: ${summaryText.slice(0, 200)}`,
+        detalles: { accion, estado: nextEstado, prioridad: nextPrioridad, seguimientoAlerta: customObj.seguimientoAlerta },
+        usuario: actor.username,
+        usuarioNombre: actor.nombreApellido,
+        usuarioRol: actor.rol,
+        delegacionId: exp.delegacionId || 1,
+        ipAddress: getClientIp(req)
+      });
+
+      res.json({ success: true });
+    } catch (err: any) {
+      console.error('[POST /api/seguimiento/accion error]:', err.message);
       res.status(500).json({ error: err.message });
     }
   });
@@ -5048,7 +5492,7 @@ function setupApiRoutes(app: express.Express) {
     const filter = buildDelegacionFilter(req.authUser!, requestedDel);
     if (!filter) return res.status(403).json({ error: 'Sin acceso a la delegación solicitada.' });
     const rows = db.prepare(`SELECT * FROM personal ${filter.clause} ORDER BY id ASC`).all(...filter.params);
-    res.json(rows.map((p: any) => ({ ...p, disponible: Boolean(p.disponible) })));
+    res.json(rows.map((p: any) => ({ ...p, disponible: Boolean(p.disponible), esPeritoFirmante: Boolean(p.esPeritoFirmante) })));
   });
 
   app.post('/api/personal', requireAuth, (req: AuthedRequest, res: Response) => {
@@ -5060,8 +5504,8 @@ function setupApiRoutes(app: express.Express) {
 
       const customFieldsJson = typeof p.customFieldsJson === 'object' ? JSON.stringify(p.customFieldsJson) : (p.customFieldsJson || null);
       const stmt = db.prepare(`
-        INSERT OR REPLACE INTO personal (id, jerarquia, plaza, apellidoNombre, dni, fechaNacimiento, cumpleanos, fechaIngreso, grupo, contactoEmergencia, disponible, motivoNoDisponible, customFieldsJson, delegacionId)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT OR REPLACE INTO personal (id, jerarquia, plaza, apellidoNombre, dni, fechaNacimiento, cumpleanos, fechaIngreso, grupo, contactoEmergencia, disponible, esPeritoFirmante, motivoNoDisponible, customFieldsJson, delegacionId)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `);
       const info = stmt.run(
         p.id || null,
@@ -5075,6 +5519,7 @@ function setupApiRoutes(app: express.Express) {
         p.grupo || '',
         p.contactoEmergencia || null,
         p.disponible !== false ? 1 : 0,
+        p.esPeritoFirmante ? 1 : 0,
         p.motivoNoDisponible || null,
         customFieldsJson,
         targetDelId
@@ -5100,7 +5545,7 @@ function setupApiRoutes(app: express.Express) {
         UPDATE personal SET
           jerarquia = ?, plaza = ?, apellidoNombre = ?, dni = ?,
           fechaNacimiento = ?, cumpleanos = ?, fechaIngreso = ?, grupo = ?, contactoEmergencia = ?,
-          disponible = ?, motivoNoDisponible = ?, customFieldsJson = ?, delegacionId = ?
+          disponible = ?, esPeritoFirmante = ?, motivoNoDisponible = ?, customFieldsJson = ?, delegacionId = ?
         WHERE id = ?
       `);
       const info = stmt.run(
@@ -5114,6 +5559,7 @@ function setupApiRoutes(app: express.Express) {
         p.grupo || '',
         p.contactoEmergencia || null,
         p.disponible !== false ? 1 : 0,
+        p.esPeritoFirmante ? 1 : 0,
         p.motivoNoDisponible || null,
         customFieldsJson,
         targetDelId,
@@ -6249,7 +6695,7 @@ function setupApiRoutes(app: express.Express) {
       anio: row.anio !== undefined && row.anio !== null ? String(row.anio) : '',
       expedienteNro: String(row.expedienteNro ?? '')
     }));
-    const personal = db.prepare(`SELECT * FROM personal ${delClause} ORDER BY id ASC`).all(...delParams).map((p: any) => ({ ...p, disponible: Boolean(p.disponible) }));
+    const personal = db.prepare(`SELECT * FROM personal ${delClause} ORDER BY id ASC`).all(...delParams).map((p: any) => ({ ...p, disponible: Boolean(p.disponible), esPeritoFirmante: Boolean(p.esPeritoFirmante) }));
     const moviles = db.prepare(`SELECT * FROM moviles ${delClause} ORDER BY id ASC`).all(...delParams);
     const reparaciones = db.prepare(`SELECT * FROM reparaciones ${delClause} ORDER BY id ASC`).all(...delParams);
     const recargos = db.prepare(`SELECT * FROM recargos ${delClause} ORDER BY id ASC`).all(...delParams);
@@ -6282,6 +6728,7 @@ function setupApiRoutes(app: express.Express) {
         canChangeUserPasswords: isSuper ? true : (isReadOnly ? false : Boolean(r.canChangeUserPasswords)),
         canManageUser2FA: isSuper ? true : (isReadOnly ? false : Boolean(r.canManageUser2FA)),
         canConfigurePlazos: isSuper ? true : (isReadOnly ? false : Boolean(r.canConfigurePlazos)),
+        canManageSeguimientoExpedientes: isSuper ? true : (isReadOnly ? false : Boolean(r.canManageSeguimientoExpedientes)),
         allDelegacionesAccess: Boolean(r.allDelegacionesAccess),
         canAdminModules: isSuper ? true : (isReadOnly ? false : Boolean(r.canAdminModules)),
         isSystem: Boolean(r.isSystem),
@@ -6355,7 +6802,7 @@ function setupApiRoutes(app: express.Express) {
     const delParams = filter.params;
 
     const sanitizedUsers = actor.rol === 'superusuario'
-      ? (db.prepare('SELECT id, username, email, nombreApellido, rol, delegacionId, canCreate, canEdit, canDelete, readOnly, canExport, canResetCounters, canConfigurePlazos, allowedModules, allowedDelegacionIds, canAdminModules FROM users').all())
+      ? (db.prepare('SELECT id, username, email, nombreApellido, rol, delegacionId, canCreate, canEdit, canDelete, readOnly, canExport, canResetCounters, canConfigurePlazos, canManageSeguimientoExpedientes, allowedModules, allowedDelegacionIds, canAdminModules FROM users').all())
       : [];
 
     const backup = {
@@ -6374,7 +6821,7 @@ function setupApiRoutes(app: express.Express) {
         anio: row.anio !== undefined && row.anio !== null ? String(row.anio) : '',
         expedienteNro: String(row.expedienteNro ?? '')
       })),
-      personal: db.prepare(`SELECT * FROM personal ${delClause}`).all(...delParams),
+      personal: db.prepare(`SELECT * FROM personal ${delClause}`).all(...delParams).map((p: any) => ({ ...p, disponible: Boolean(p.disponible), esPeritoFirmante: Boolean(p.esPeritoFirmante) })),
       licencias: db.prepare(`SELECT * FROM licencias ${delClause}`).all(...delParams),
       personas: (db.prepare('SELECT * FROM personas').all() as any[]).filter((p) => !p.delegacionId || canAccessDelegacion(actor, p.delegacionId)),
       dynamicCatalogs: db.prepare('SELECT * FROM dynamic_catalogs').all(),
@@ -6851,11 +7298,11 @@ function setupApiRoutes(app: express.Express) {
           const insertElem = db.prepare(`
             INSERT OR REPLACE INTO elementos_peritados (
               id, expedienteId, expedienteNro, anio, caratula, fechaIngreso, fechaPericia,
-              informeTecnicoNro, personalDiligenciamiento, operador, elemento, marca, modelo,
+              informeTecnicoNro, personalDiligenciamiento, peritoFirmante, operador, elemento, marca, modelo,
               serie, imei, tareaRealizada, capacidad, color, estadoFisico, colorEstado, precinto, claveAcceso,
               estadoPericia, resultadoDetalle, observaciones, createdAt, updatedAt, delegacionId
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
           `);
           for (const item of data.elementosPeritados) {
             const t = parseDateToTimeServer(item.fechaPericia || item.fechaIngreso || item.createdAt);
@@ -6870,6 +7317,7 @@ function setupApiRoutes(app: express.Express) {
                 item.fechaPericia || '',
                 item.informeTecnicoNro || '',
                 item.personalDiligenciamiento || '',
+                item.peritoFirmante || '',
                 item.operador || '',
                 item.elemento || '',
                 item.marca || '',

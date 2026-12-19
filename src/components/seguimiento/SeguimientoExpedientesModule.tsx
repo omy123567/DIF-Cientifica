@@ -22,7 +22,13 @@ import {
   ArrowRight,
   Package,
   Scale,
-  Inbox
+  Inbox,
+  Bell,
+  BellOff,
+  MessageSquarePlus,
+  Edit3,
+  ClipboardList,
+  Flag
 } from 'lucide-react';
 import {
   Expediente,
@@ -34,6 +40,7 @@ import {
   CustodiaMovimiento,
   EstadoCustodiaElemento
 } from '../../types/sgp';
+import { usePermissions } from '../../context/PermissionsContext';
 import { sgpManager } from '../../db/dexieDb';
 import { getExpedienteDeadlineStatus } from '../../utils/deadlineHelper';
 import { getInformeTecnicoSerie, parseCustomFieldsSafe } from '../../utils/informeTecnicoHelper';
@@ -67,6 +74,7 @@ interface SeguimientoExpedientesModuleProps {
   catalogs: DynamicCatalog[];
   institutionalConfig: InstitutionalConfig;
   onNavigate: (module: string) => void;
+  onRefresh?: () => Promise<void> | void;
 }
 
 type EtapaSeguimiento =
@@ -228,7 +236,7 @@ function computeEtapa(
   if (hasPericiaAvanzada) return 'EN_PERICIA';
 
   const hasActiveCustodia = elementos.some((el) =>
-    ['EN_PODER_PERITO', 'EN_DEPOSITO', 'TRANSFERIDO_PENDIENTE', 'RECHAZADO'].includes(
+    ['EN_PODER_PERITO', 'EN_DEPOSITO', 'TRANSFERIDO_PENDIENTE', 'RECHAZADO', 'DEVUELTO_SIN_PERITAR'].includes(
       el.custodiaEstado || ''
     )
   );
@@ -280,8 +288,13 @@ export const SeguimientoExpedientesModule: React.FC<SeguimientoExpedientesModule
   personalList,
   catalogs,
   institutionalConfig,
-  onNavigate
+  onNavigate,
+  onRefresh
 }) => {
+  const perms = usePermissions();
+  const canManageSeguimiento =
+    perms.isSuperuser || (!perms.readOnly && perms.canManageSeguimientoExpedientes);
+
   const colCfg = useTableColumns('seguimiento_expedientes', SEGUIMIENTO_COLUMNS);
 
   const [searchTerm, setSearchTerm] = useState('');
@@ -298,6 +311,113 @@ export const SeguimientoExpedientesModule: React.FC<SeguimientoExpedientesModule
   const [custodiaHistorial, setCustodiaHistorial] = useState<CustodiaMovimiento[]>([]);
   const [loadingHistorial, setLoadingHistorial] = useState<boolean>(false);
   const [isReportModalOpen, setIsReportModalOpen] = useState<boolean>(false);
+
+  // Right-click context menu for Encargado de Seguimiento
+  const [contextMenu, setContextMenu] = useState<{
+    x: number;
+    y: number;
+    row: SeguimientoRow;
+  } | null>(null);
+  const contextMenuRef = React.useRef<HTMLDivElement | null>(null);
+  const [segModal, setSegModal] = useState<{
+    accion: 'ACTUALIZAR_ESTADO' | 'REGISTRAR_NOVEDAD' | 'ASIGNAR_CONTROL' | 'TOGGLE_ALERTA';
+    row: SeguimientoRow;
+  } | null>(null);
+  const [segEstado, setSegEstado] = useState('En Trámite');
+  const [segPrioridad, setSegPrioridad] = useState('Normal');
+  const [segResponsable, setSegResponsable] = useState('');
+  const [segProximoPaso, setSegProximoPaso] = useState('');
+  const [segFechaControl, setSegFechaControl] = useState('');
+  const [segAlerta, setSegAlerta] = useState(false);
+  const [segNota, setSegNota] = useState('');
+  const [segNotify, setSegNotify] = useState(true);
+  const [segSaving, setSegSaving] = useState(false);
+  const [segError, setSegError] = useState<string | null>(null);
+
+  const openContextMenu = (clientX: number, clientY: number, row: SeguimientoRow) => {
+    const menuW = 300;
+    const menuH = canManageSeguimiento ? 340 : 180;
+    const x = Math.min(Math.max(8, clientX), Math.max(8, window.innerWidth - menuW - 12));
+    const y = Math.min(Math.max(8, clientY), Math.max(8, window.innerHeight - menuH - 12));
+    setContextMenu({ x, y, row });
+  };
+
+  const openSegActionModal = (
+    accion: 'ACTUALIZAR_ESTADO' | 'REGISTRAR_NOVEDAD' | 'ASIGNAR_CONTROL' | 'TOGGLE_ALERTA',
+    row: SeguimientoRow
+  ) => {
+    setContextMenu(null);
+    setSegEstado(row.expediente.estado || 'En Trámite');
+    setSegPrioridad(row.expediente.prioridad || 'Normal');
+    setSegResponsable(row.custom.seguimientoResponsable || row.responsablePrincipal || '');
+    setSegProximoPaso(row.custom.seguimientoProximoPaso || '');
+    setSegFechaControl(row.custom.seguimientoFechaProximoControl || '');
+    setSegAlerta(
+      accion === 'TOGGLE_ALERTA'
+        ? !Boolean(row.custom.seguimientoAlerta)
+        : Boolean(row.custom.seguimientoAlerta)
+    );
+    setSegNota('');
+    setSegNotify(true);
+    setSegError(null);
+    setSegModal({ accion, row });
+  };
+
+  const handleSubmitSegAction = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!segModal?.row.expediente.id) return;
+    if (segModal.accion === 'REGISTRAR_NOVEDAD' && !segNota.trim()) {
+      setSegError('Debe ingresar el detalle de la novedad de seguimiento.');
+      return;
+    }
+    setSegSaving(true);
+    setSegError(null);
+    try {
+      await sgpManager.executeSeguimientoAccion({
+        expedienteId: Number(segModal.row.expediente.id),
+        accion: segModal.accion,
+        estado: segModal.accion === 'ACTUALIZAR_ESTADO' ? segEstado : undefined,
+        prioridad:
+          segModal.accion === 'ACTUALIZAR_ESTADO' || segModal.accion === 'ASIGNAR_CONTROL'
+            ? segPrioridad
+            : undefined,
+        nota: segNota.trim() || undefined,
+        seguimientoResponsable: segModal.accion === 'ASIGNAR_CONTROL' ? segResponsable.trim() : undefined,
+        seguimientoProximoPaso: segModal.accion === 'ASIGNAR_CONTROL' ? segProximoPaso.trim() : undefined,
+        seguimientoFechaProximoControl:
+          segModal.accion === 'ASIGNAR_CONTROL' ? segFechaControl.trim() : undefined,
+        seguimientoAlerta:
+          segModal.accion === 'TOGGLE_ALERTA' || segModal.accion === 'ASIGNAR_CONTROL'
+            ? segAlerta
+            : undefined,
+        notifyResponsable: segNotify
+      });
+      setSegModal(null);
+      if (onRefresh) await onRefresh();
+    } catch (err: any) {
+      setSegError(err?.message || 'No se pudo actualizar el seguimiento del expediente.');
+    } finally {
+      setSegSaving(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!contextMenu) return;
+    const onDown = (e: MouseEvent) => {
+      if (contextMenuRef.current && !contextMenuRef.current.contains(e.target as Node)) {
+        setContextMenu(null);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setContextMenu(null);
+    };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [contextMenu]);
 
   const diasParaInf = institutionalConfig?.diasParaInforme ?? 10;
   const diasAlerta = institutionalConfig?.diasAlertaProximo ?? 3;
@@ -681,6 +801,14 @@ export const SeguimientoExpedientesModule: React.FC<SeguimientoExpedientesModule
               >
                 {row.displayNro}
               </span>
+              {row.custom.seguimientoAlerta && (
+                <span
+                  title="Alerta de seguimiento activa"
+                  className="inline-flex items-center p-0.5 rounded bg-rose-100 dark:bg-rose-950/70 text-rose-600 dark:text-rose-400"
+                >
+                  <Flag className="w-3 h-3" />
+                </span>
+              )}
             </div>
             {!row.isSinOficio && row.expediente.tipoOficio && (
               <div className="text-[10px] text-slate-500 truncate max-w-[140px]">
@@ -1244,12 +1372,20 @@ export const SeguimientoExpedientesModule: React.FC<SeguimientoExpedientesModule
         )}
       </div>
 
-      {/* Info Banner: Custody actions live exclusively in Informes Técnicos */}
+      {/* Info Banner */}
       <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-2xl bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-900/60 text-xs text-blue-900 dark:text-blue-200">
         <span className="flex items-center gap-2">
           <ShieldCheck className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
           <span>
-            Este módulo muestra el seguimiento completo en modo lectura. Las acciones de custodia (Aceptar, Rechazar, Transferir o Depósito de Secuestro) se realizan únicamente desde <strong>Informes Técnicos</strong>.
+            {canManageSeguimiento ? (
+              <>
+                Tenés permisos de <strong>Encargado de Seguimiento</strong>: hacé <strong>clic derecho</strong> sobre cualquier expediente para cambiar estado, registrar novedades, programar controles o activar alertas. Las acciones de custodia de elementos se gestionan en <strong>Informes Técnicos</strong>.
+              </>
+            ) : (
+              <>
+                Este módulo muestra el seguimiento completo en modo lectura. Para administrarlo se requiere el rol <strong>Encargado de Seguimiento</strong>. La custodia de elementos se gestiona únicamente desde <strong>Informes Técnicos</strong>.
+              </>
+            )}
           </span>
         </span>
         <button
@@ -1304,6 +1440,11 @@ export const SeguimientoExpedientesModule: React.FC<SeguimientoExpedientesModule
                   <tr
                     key={row.expediente.id || row.displayNro}
                     onClick={() => setSelectedRow(row)}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      openContextMenu(e.clientX, e.clientY, row);
+                    }}
+                    title="Clic derecho para opciones de seguimiento"
                     className={`cursor-pointer transition-colors hover:bg-blue-50/50 dark:hover:bg-slate-800/60 border-l-4 ${row.etapaMeta.borderClass}`}
                   >
                     {colCfg.orderedVisibleColumns.map((col) => (
@@ -1337,6 +1478,11 @@ export const SeguimientoExpedientesModule: React.FC<SeguimientoExpedientesModule
             <div
               key={row.expediente.id || row.displayNro}
               onClick={() => setSelectedRow(row)}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                openContextMenu(e.clientX, e.clientY, row);
+              }}
+              title="Clic derecho para opciones de seguimiento"
               className={`bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 border-l-4 ${row.etapaMeta.borderClass} rounded-2xl p-4 cursor-pointer hover:border-blue-400 transition-all shadow-xs`}
             >
               <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
@@ -1426,6 +1572,11 @@ export const SeguimientoExpedientesModule: React.FC<SeguimientoExpedientesModule
             <div
               key={row.expediente.id || row.displayNro}
               onClick={() => setSelectedRow(row)}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                openContextMenu(e.clientX, e.clientY, row);
+              }}
+              title="Clic derecho para opciones de seguimiento"
               className={`bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 border-t-4 ${row.etapaMeta.borderClass.replace('border-l-', 'border-t-')} rounded-2xl p-4 cursor-pointer hover:border-blue-400 transition-all shadow-xs flex flex-col justify-between gap-3`}
             >
               <div className="space-y-2">
@@ -1496,6 +1647,11 @@ export const SeguimientoExpedientesModule: React.FC<SeguimientoExpedientesModule
             <div
               key={row.expediente.id || row.displayNro}
               onClick={() => setSelectedRow(row)}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                openContextMenu(e.clientX, e.clientY, row);
+              }}
+              title="Clic derecho para opciones de seguimiento"
               className={`flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 px-3 py-2 cursor-pointer hover:bg-blue-50/50 dark:hover:bg-slate-800/60 border-l-4 ${row.etapaMeta.borderClass} text-xs`}
             >
               <div className="flex items-center gap-2.5 min-w-0 flex-1">
@@ -1810,6 +1966,73 @@ export const SeguimientoExpedientesModule: React.FC<SeguimientoExpedientesModule
                   </div>
                 )}
               </div>
+
+              {/* Tracking Control & Notes History */}
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-xs font-black uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+                    <ClipboardList className="w-4 h-4 text-sky-600" />
+                    <span>Novedades y Control de Seguimiento</span>
+                  </h3>
+                  {canManageSeguimiento && (
+                    <button
+                      type="button"
+                      onClick={() => openSegActionModal('REGISTRAR_NOVEDAD', selectedRow)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-[11px] font-bold"
+                    >
+                      <MessageSquarePlus className="w-3.5 h-3.5" />
+                      <span>Nueva Novedad</span>
+                    </button>
+                  )}
+                </div>
+
+                {(selectedRow.custom.seguimientoResponsable ||
+                  selectedRow.custom.seguimientoProximoPaso ||
+                  selectedRow.custom.seguimientoFechaProximoControl ||
+                  selectedRow.custom.seguimientoAlerta) && (
+                  <div className="p-3 rounded-xl border border-sky-200 dark:border-sky-800 bg-sky-50/70 dark:bg-sky-950/30 text-xs space-y-1">
+                    {selectedRow.custom.seguimientoAlerta && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-rose-100 text-rose-800 dark:bg-rose-950/70 dark:text-rose-200 text-[10px] font-bold">
+                        <Bell className="w-3 h-3" />
+                        Alerta de seguimiento activa
+                      </span>
+                    )}
+                    {selectedRow.custom.seguimientoResponsable && (
+                      <div>Responsable de control: <strong>{selectedRow.custom.seguimientoResponsable}</strong></div>
+                    )}
+                    {selectedRow.custom.seguimientoProximoPaso && (
+                      <div>Próximo paso: <strong>{selectedRow.custom.seguimientoProximoPaso}</strong></div>
+                    )}
+                    {selectedRow.custom.seguimientoFechaProximoControl && (
+                      <div className="font-mono">Fecha próximo control: <strong>{selectedRow.custom.seguimientoFechaProximoControl}</strong></div>
+                    )}
+                  </div>
+                )}
+
+                {Array.isArray(selectedRow.custom.seguimientoNotas) && selectedRow.custom.seguimientoNotas.length > 0 ? (
+                  <div className="space-y-1.5 max-h-56 overflow-y-auto pr-1">
+                    {selectedRow.custom.seguimientoNotas.map((nota) => (
+                      <div
+                        key={nota.id}
+                        className="p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40 text-[11px] space-y-1"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="px-2 py-0.5 rounded bg-sky-100 dark:bg-sky-950/70 text-sky-800 dark:text-sky-200 text-[10px] font-bold">
+                            {nota.tipo}
+                          </span>
+                          <span className="font-mono text-[10px] text-slate-400">{nota.fecha}</span>
+                        </div>
+                        <p className="text-slate-700 dark:text-slate-200">{nota.texto}</p>
+                        <div className="text-[10px] text-slate-400">Por: {nota.autor}</div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-xs text-slate-400 italic">
+                    Sin novedades de seguimiento registradas todavía.
+                  </p>
+                )}
+              </div>
             </div>
           </div>
         </div>
@@ -1828,6 +2051,296 @@ export const SeguimientoExpedientesModule: React.FC<SeguimientoExpedientesModule
         rows={reportRows}
         chartSummary={chartSummary}
       />
+      {/* Context Menu (Botón Derecho: Administración de Seguimiento) */}
+      {contextMenu && (
+        <div
+          ref={contextMenuRef}
+          style={{ left: `${contextMenu.x}px`, top: `${contextMenu.y}px` }}
+          className="fixed z-60 w-[300px] rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl py-1.5 text-xs select-none"
+        >
+          <div className="px-3 py-2 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <p className="font-bold font-mono text-slate-900 dark:text-white truncate">
+                {contextMenu.row.displayNro}
+              </p>
+              <p className="text-[10px] text-slate-500 truncate">{contextMenu.row.etapaMeta.label}</p>
+            </div>
+            <button type="button" onClick={() => setContextMenu(null)} className="p-1 text-slate-400 hover:text-slate-600">
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          {canManageSeguimiento && (
+            <div className="py-1 border-b border-slate-100 dark:border-slate-800">
+              <div className="px-3 pt-1 pb-1 text-[10px] font-bold uppercase tracking-wider text-sky-600 dark:text-sky-400">
+                Administrar Seguimiento
+              </div>
+              <button
+                type="button"
+                onClick={() => openSegActionModal('REGISTRAR_NOVEDAD', contextMenu.row)}
+                className="w-full px-3 py-2 flex items-center gap-2.5 text-left text-slate-700 dark:text-slate-200 hover:bg-sky-50 dark:hover:bg-sky-950/40"
+              >
+                <MessageSquarePlus className="w-4 h-4 text-sky-600 shrink-0" />
+                <span>Registrar Novedad de Seguimiento</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => openSegActionModal('ACTUALIZAR_ESTADO', contextMenu.row)}
+                className="w-full px-3 py-2 flex items-center gap-2.5 text-left text-slate-700 dark:text-slate-200 hover:bg-indigo-50 dark:hover:bg-indigo-950/40"
+              >
+                <Edit3 className="w-4 h-4 text-indigo-600 shrink-0" />
+                <span>Cambiar Estado / Prioridad</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => openSegActionModal('ASIGNAR_CONTROL', contextMenu.row)}
+                className="w-full px-3 py-2 flex items-center gap-2.5 text-left text-slate-700 dark:text-slate-200 hover:bg-blue-50 dark:hover:bg-blue-950/40"
+              >
+                <ClipboardList className="w-4 h-4 text-blue-600 shrink-0" />
+                <span>Programar Próximo Control / Resp.</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => openSegActionModal('TOGGLE_ALERTA', contextMenu.row)}
+                className="w-full px-3 py-2 flex items-center gap-2.5 text-left text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+              >
+                {contextMenu.row.custom.seguimientoAlerta ? (
+                  <>
+                    <BellOff className="w-4 h-4 text-slate-500 shrink-0" />
+                    <span>Desactivar Alerta de Seguimiento</span>
+                  </>
+                ) : (
+                  <>
+                    <Bell className="w-4 h-4 text-rose-600 shrink-0" />
+                    <span>Activar Alerta de Seguimiento</span>
+                  </>
+                )}
+              </button>
+            </div>
+          )}
+
+          <div className="py-1">
+            <button
+              type="button"
+              onClick={() => {
+                const r = contextMenu.row;
+                setContextMenu(null);
+                setSelectedRow(r);
+              }}
+              className="w-full px-3 py-2 flex items-center gap-2.5 text-left text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+            >
+              <Eye className="w-4 h-4 text-blue-600 shrink-0" />
+              <span>Ver Línea de Tiempo Completa</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setContextMenu(null);
+                onNavigate('informes_tecnicos');
+              }}
+              className="w-full px-3 py-2 flex items-center gap-2.5 text-left text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+            >
+              <FileCheck2 className="w-4 h-4 text-emerald-600 shrink-0" />
+              <span>Ir a Informes Técnicos (Custodia)</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const target = contextMenu.row.isSinOficio ? 'sin_oficio' : 'expedientes';
+                setContextMenu(null);
+                onNavigate(target);
+              }}
+              className="w-full px-3 py-2 flex items-center gap-2.5 text-left text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+            >
+              <ExternalLink className="w-4 h-4 text-indigo-600 shrink-0" />
+              <span>{contextMenu.row.isSinOficio ? 'Ir a Causas sin Oficio' : 'Ir a Expedientes'}</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Seguimiento Action Modal */}
+      {segModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 backdrop-blur-xs p-4 overflow-y-auto">
+          <form
+            noValidate
+            onSubmit={handleSubmitSegAction}
+            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-lg w-full p-5 shadow-2xl space-y-4 my-6"
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-3">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                  {segModal.accion === 'REGISTRAR_NOVEDAD'
+                    ? 'Registrar Novedad de Seguimiento'
+                    : segModal.accion === 'ACTUALIZAR_ESTADO'
+                    ? 'Cambiar Estado y Prioridad'
+                    : segModal.accion === 'ASIGNAR_CONTROL'
+                    ? 'Programar Control de Seguimiento'
+                    : segAlerta
+                    ? 'Activar Alerta de Seguimiento'
+                    : 'Desactivar Alerta de Seguimiento'}
+                </h3>
+                <p className="text-[11px] font-mono text-sky-600 dark:text-sky-400 mt-0.5">
+                  {segModal.row.displayNro} — {segModal.row.expediente.caratula || segModal.row.custom.resumen || 'Sin carátula'}
+                </p>
+              </div>
+              <button type="button" onClick={() => setSegModal(null)} className="text-slate-400 hover:text-slate-600">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {segModal.accion === 'ACTUALIZAR_ESTADO' && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                    Estado del Expediente
+                  </label>
+                  <select
+                    value={segEstado}
+                    onChange={(e) => setSegEstado(e.target.value)}
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
+                  >
+                    <option value="Iniciado">Iniciado</option>
+                    <option value="En Trámite">En Trámite</option>
+                    <option value="Diligenciado">Diligenciado</option>
+                    <option value="Elevado">Elevado</option>
+                    <option value="Archivado">Archivado</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                    Prioridad
+                  </label>
+                  <select
+                    value={segPrioridad}
+                    onChange={(e) => setSegPrioridad(e.target.value)}
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
+                  >
+                    <option value="Normal">Normal</option>
+                    <option value="Urgente">Urgente</option>
+                    <option value="Muy Urgente">Muy Urgente</option>
+                  </select>
+                </div>
+              </div>
+            )}
+
+            {segModal.accion === 'ASIGNAR_CONTROL' && (
+              <div className="space-y-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                    Responsable de Seguimiento / Control
+                  </label>
+                  <input
+                    type="text"
+                    value={segResponsable}
+                    onChange={(e) => setSegResponsable(e.target.value)}
+                    placeholder="Personal encargado del control"
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                    Próximo Paso / Diligencia Pendiente
+                  </label>
+                  <input
+                    type="text"
+                    value={segProximoPaso}
+                    onChange={(e) => setSegProximoPaso(e.target.value)}
+                    placeholder="Ej. Reclamar clave / Coordinar entrega en Juzgado"
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
+                  />
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                      Fecha Próximo Control
+                    </label>
+                    <input
+                      type="text"
+                      value={segFechaControl}
+                      onChange={(e) => setSegFechaControl(e.target.value)}
+                      placeholder="DD/MM/AAAA"
+                      className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                      Prioridad
+                    </label>
+                    <select
+                      value={segPrioridad}
+                      onChange={(e) => setSegPrioridad(e.target.value)}
+                      className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
+                    >
+                      <option value="Normal">Normal</option>
+                      <option value="Urgente">Urgente</option>
+                      <option value="Muy Urgente">Muy Urgente</option>
+                    </select>
+                  </div>
+                </div>
+                <label className="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={segAlerta}
+                    onChange={(e) => setSegAlerta(e.target.checked)}
+                    className="rounded border-slate-300 text-rose-600"
+                  />
+                  <span>Mantener alerta visual activa sobre este expediente</span>
+                </label>
+              </div>
+            )}
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                {segModal.accion === 'REGISTRAR_NOVEDAD' ? 'Detalle de la Novedad *' : 'Observaciones / Motivo'}
+              </label>
+              <textarea
+                rows={3}
+                value={segNota}
+                onChange={(e) => setSegNota(e.target.value)}
+                required={segModal.accion === 'REGISTRAR_NOVEDAD'}
+                placeholder="Registre el avance, observación o motivo del cambio..."
+                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
+              />
+            </div>
+
+            {segModal.accion !== 'REGISTRAR_NOVEDAD' && (
+              <label className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={segNotify}
+                  onChange={(e) => setSegNotify(e.target.checked)}
+                  className="rounded border-slate-300 text-sky-600"
+                />
+                <span>Generar aviso en Notificaciones del Sistema</span>
+              </label>
+            )}
+
+            {segError && (
+              <div className="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs font-semibold">
+                {segError}
+              </div>
+            )}
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+              <button
+                type="button"
+                onClick={() => setSegModal(null)}
+                className="px-4 py-2 text-xs font-semibold text-slate-500 hover:text-slate-800 dark:hover:text-white"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={segSaving}
+                className="px-5 py-2 text-xs font-bold text-white rounded-xl bg-sky-600 hover:bg-sky-700 shadow-md disabled:opacity-50"
+              >
+                {segSaving ? 'Guardando...' : 'Guardar Seguimiento'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 };

@@ -13,6 +13,7 @@ export interface ResolvedPermissions {
   canChangeUserPasswords: boolean;
   canManageUser2FA: boolean;
   canConfigurePlazos: boolean;
+  canManageSeguimientoExpedientes: boolean;
 }
 
 export function resolveUserPermissions(user?: SisPolUser | null): ResolvedPermissions {
@@ -28,7 +29,8 @@ export function resolveUserPermissions(user?: SisPolUser | null): ResolvedPermis
       canAdminModules: false,
       canChangeUserPasswords: false,
       canManageUser2FA: false,
-      canConfigurePlazos: false
+      canConfigurePlazos: false,
+      canManageSeguimientoExpedientes: false
     };
   }
 
@@ -44,7 +46,8 @@ export function resolveUserPermissions(user?: SisPolUser | null): ResolvedPermis
       canAdminModules: true,
       canChangeUserPasswords: true,
       canManageUser2FA: true,
-      canConfigurePlazos: true
+      canConfigurePlazos: true,
+      canManageSeguimientoExpedientes: true
     };
   }
 
@@ -66,7 +69,8 @@ export function resolveUserPermissions(user?: SisPolUser | null): ResolvedPermis
       canAdminModules: false,
       canChangeUserPasswords: false,
       canManageUser2FA: false,
-      canConfigurePlazos: false
+      canConfigurePlazos: false,
+      canManageSeguimientoExpedientes: false
     };
   }
 
@@ -90,10 +94,14 @@ export function resolveUserPermissions(user?: SisPolUser | null): ResolvedPermis
     user.canConfigurePlazos !== undefined
       ? Boolean(user.canConfigurePlazos)
       : rolLower === 'administrador';
+  const canManageSeguimientoExpedientes =
+    user.canManageSeguimientoExpedientes !== undefined
+      ? Boolean(user.canManageSeguimientoExpedientes)
+      : rolLower === 'administrador' || rolLower === 'encargado de seguimiento';
 
   return {
     isSuperuser: false,
-    readOnly: !canCreate && !canEdit && !canDelete && !canChangeUserPasswords && !canManageUser2FA && !canConfigurePlazos,
+    readOnly: !canCreate && !canEdit && !canDelete && !canChangeUserPasswords && !canManageUser2FA && !canConfigurePlazos && !canManageSeguimientoExpedientes,
     canCreate,
     canEdit,
     canDelete,
@@ -102,7 +110,8 @@ export function resolveUserPermissions(user?: SisPolUser | null): ResolvedPermis
     canAdminModules,
     canChangeUserPasswords,
     canManageUser2FA,
-    canConfigurePlazos
+    canConfigurePlazos,
+    canManageSeguimientoExpedientes
   };
 }
 
@@ -146,6 +155,7 @@ export function usePermissions(): ResolvedPermissions {
     canAdminModules: false,
     canChangeUserPasswords: false,
     canManageUser2FA: false,
-    canConfigurePlazos: false
+    canConfigurePlazos: false,
+    canManageSeguimientoExpedientes: false
   };
 }

@@ -12,7 +12,9 @@ import {
   Cpu,
   Clock,
   ArrowRight,
-  MapPin
+  MapPin,
+  Scale,
+  Undo2
 } from 'lucide-react';
 import {
   ElementoPeritado,
@@ -34,7 +36,9 @@ export type CustodiaModalAction =
   | 'RECHAZAR'
   | 'TRANSFERIR'
   | 'DEPOSITO'
-  | 'RETIRAR_DEPOSITO';
+  | 'RETIRAR_DEPOSITO'
+  | 'ELEVAR_CON_SECUESTROS'
+  | 'DEVOLVER_SIN_PERITAR';
 
 // ============================================================================
 // LEYENDA INTERACTIVA DE DISCRIMINACIÓN POR COLORES
@@ -116,6 +120,7 @@ export interface CustodiaAccionModalProps {
   expedienteId?: number | null;
   informeTecnicoNro?: string;
   titleContext?: string;
+  defaultDestino?: string;
   currentUserId?: number;
   onClose: () => void;
   onSuccess: () => void;
@@ -134,22 +139,22 @@ const ACCION_CONFIG: Record<
 > = {
   DESIGNACION: {
     title: 'Designar Custodio de Elementos',
-    subtitle: 'El usuario designado recibirá una notificación y deberá aceptar la recepción.',
+    subtitle: 'El usuario receptor recibirá una notificación y deberá aceptar el cargo y la recepción física.',
     confirmLabel: 'Enviar Designación',
     headerIconBg: 'bg-amber-500/15 text-amber-600 dark:text-amber-400',
     buttonBg: 'bg-amber-600 hover:bg-amber-700',
     Icon: UserCheck
   },
   ACEPTAR: {
-    title: 'Aceptar Recepción de Elementos',
-    subtitle: 'Confirme que recibe físicamente los elementos secuestrados bajo su custodia.',
-    confirmLabel: 'Aceptar Recepción',
+    title: 'Aceptar Cargo y Recepción de Elementos',
+    subtitle: 'Confirme expresamente que acepta el cargo y recibe físicamente los elementos bajo su custodia.',
+    confirmLabel: 'Aceptar Cargo y Recibir',
     headerIconBg: 'bg-blue-500/15 text-blue-600 dark:text-blue-400',
     buttonBg: 'bg-blue-600 hover:bg-blue-700',
     Icon: CheckCircle2
   },
   RECHAZAR: {
-    title: 'Rechazar Recepción de Elementos',
+    title: 'Rechazar Cargo / Recepción de Elementos',
     subtitle: 'Indique el motivo del rechazo. Se notificará automáticamente a quien envió los elementos.',
     confirmLabel: 'Confirmar Rechazo',
     headerIconBg: 'bg-rose-500/15 text-rose-600 dark:text-rose-400',
@@ -158,7 +163,7 @@ const ACCION_CONFIG: Record<
   },
   TRANSFERIR: {
     title: 'Enviar / Transferir Elementos a Otro Usuario',
-    subtitle: 'El usuario destinatario deberá aceptar la recepción. Se notificará en su bandeja de avisos.',
+    subtitle: 'El usuario receptor deberá aceptar el cargo y la recepción. Se notificará en su bandeja de avisos.',
     confirmLabel: 'Enviar Elementos',
     headerIconBg: 'bg-violet-500/15 text-violet-600 dark:text-violet-400',
     buttonBg: 'bg-violet-600 hover:bg-violet-700',
@@ -179,6 +184,22 @@ const ACCION_CONFIG: Record<
     headerIconBg: 'bg-cyan-500/15 text-cyan-600 dark:text-cyan-400',
     buttonBg: 'bg-cyan-600 hover:bg-cyan-700',
     Icon: PackageOpen
+  },
+  ELEVAR_CON_SECUESTROS: {
+    title: 'Elevar Informe con Secuestros al Juzgado / Dependencia',
+    subtitle: 'Registre la elevación oficial del informe técnico junto con la entrega de los elementos secuestrados.',
+    confirmLabel: 'Confirmar Elevación c/Secuestros',
+    headerIconBg: 'bg-teal-500/15 text-teal-600 dark:text-teal-400',
+    buttonBg: 'bg-teal-600 hover:bg-teal-700',
+    Icon: Scale
+  },
+  DEVOLVER_SIN_PERITAR: {
+    title: 'Devolver Elemento sin Realizar Pericia',
+    subtitle: 'Registre la devolución al Juzgado o Dependencia indicando el motivo por el que no se peritó.',
+    confirmLabel: 'Confirmar Devolución s/Peritar',
+    headerIconBg: 'bg-orange-500/15 text-orange-600 dark:text-orange-400',
+    buttonBg: 'bg-orange-600 hover:bg-orange-700',
+    Icon: Undo2
   }
 };
 
@@ -189,6 +210,24 @@ const QUICK_TRANSFER_REASONS = [
   'Reasignación dispuesta por Jefatura'
 ];
 
+const QUICK_RETURN_NO_PERICIA_REASONS = [
+  'Orden judicial / Devolución dispuesta sin peritar',
+  'Falta de clave / Bloqueo sin acceso',
+  'Daño físico / Imposibilidad técnica',
+  'Desistimiento de la parte / Sin interés procesal',
+  'Incompetencia / Remisión a otra jurisdicción'
+];
+
+function todayDdmmyyyyLocal(): string {
+  const d = new Date();
+  return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
+}
+
+function nowHhmmLocal(): string {
+  const d = new Date();
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
 export const CustodiaAccionModal: React.FC<CustodiaAccionModalProps> = ({
   isOpen,
   accion,
@@ -196,6 +235,7 @@ export const CustodiaAccionModal: React.FC<CustodiaAccionModalProps> = ({
   expedienteId,
   informeTecnicoNro,
   titleContext,
+  defaultDestino,
   currentUserId,
   onClose,
   onSuccess
@@ -204,6 +244,13 @@ export const CustodiaAccionModal: React.FC<CustodiaAccionModalProps> = ({
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [targetUserId, setTargetUserId] = useState<string>('');
   const [ubicacionDeposito, setUbicacionDeposito] = useState('');
+  const [destinoExterno, setDestinoExterno] = useState('');
+  const [notaOficio, setNotaOficio] = useState('');
+  const [recibeNombre, setRecibeNombre] = useState('');
+  const [fechaMovimiento, setFechaMovimiento] = useState('');
+  const [horaMovimiento, setHoraMovimiento] = useState('');
+  const [marcarInformeElevado, setMarcarInformeElevado] = useState(true);
+  const [aceptarCargo, setAceptarCargo] = useState(false);
   const [observaciones, setObservaciones] = useState('');
   const [notifyTarget, setNotifyTarget] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -216,6 +263,13 @@ export const CustodiaAccionModal: React.FC<CustodiaAccionModalProps> = ({
     setUbicacionDeposito(
       elementos.find((e) => e.custodiaDepositoUbicacion)?.custodiaDepositoUbicacion || ''
     );
+    setDestinoExterno(defaultDestino || elementos.find((e) => e.custodiaDestinoExterno)?.custodiaDestinoExterno || '');
+    setNotaOficio('');
+    setRecibeNombre('');
+    setFechaMovimiento(todayDdmmyyyyLocal());
+    setHoraMovimiento(nowHhmmLocal());
+    setMarcarInformeElevado(true);
+    setAceptarCargo(false);
     setObservaciones('');
     setNotifyTarget(true);
     setErrorMsg(null);
@@ -225,7 +279,7 @@ export const CustodiaAccionModal: React.FC<CustodiaAccionModalProps> = ({
         setDirectory(list);
       });
     }
-  }, [isOpen, accion, elementos]);
+  }, [isOpen, accion, elementos, defaultDestino]);
 
   if (!isOpen) return null;
 
@@ -244,6 +298,10 @@ export const CustodiaAccionModal: React.FC<CustodiaAccionModalProps> = ({
       setErrorMsg('Debe seleccionar al menos un elemento.');
       return;
     }
+    if (accion === 'ACEPTAR' && !aceptarCargo) {
+      setErrorMsg('Debe marcar la confirmación expresa de aceptación del cargo para recibir los elementos.');
+      return;
+    }
     if ((accion === 'DESIGNACION' || accion === 'TRANSFERIR') && !targetUserId) {
       setErrorMsg('Debe seleccionar el usuario destinatario.');
       return;
@@ -255,6 +313,30 @@ export const CustodiaAccionModal: React.FC<CustodiaAccionModalProps> = ({
     if (accion === 'DEPOSITO' && !ubicacionDeposito.trim()) {
       setErrorMsg('Debe indicar la ubicación física en Depósito de Secuestro.');
       return;
+    }
+    if (accion === 'ELEVAR_CON_SECUESTROS') {
+      if (!destinoExterno.trim()) {
+        setErrorMsg('Debe indicar el Juzgado o Dependencia de destino.');
+        return;
+      }
+      if (!recibeNombre.trim()) {
+        setErrorMsg('Debe indicar el personal que recibe o retira el informe y los secuestros.');
+        return;
+      }
+    }
+    if (accion === 'DEVOLVER_SIN_PERITAR') {
+      if (!destinoExterno.trim()) {
+        setErrorMsg('Debe indicar el Juzgado o Dependencia de devolución.');
+        return;
+      }
+      if (!recibeNombre.trim()) {
+        setErrorMsg('Debe indicar el personal que recibe o retira el elemento.');
+        return;
+      }
+      if (!observaciones.trim()) {
+        setErrorMsg('Debe indicar el motivo de la devolución sin realizar la pericia.');
+        return;
+      }
     }
 
     setSaving(true);
@@ -272,6 +354,13 @@ export const CustodiaAccionModal: React.FC<CustodiaAccionModalProps> = ({
         targetUserId: targetUserObj?.id || null,
         targetUserLabel: targetUserObj?.nombreApellido || undefined,
         ubicacionDeposito: ubicacionDeposito.trim() || undefined,
+        destinoExterno: destinoExterno.trim() || undefined,
+        notaOficio: notaOficio.trim() || undefined,
+        recibeNombre: recibeNombre.trim() || undefined,
+        fechaMovimiento: fechaMovimiento.trim() || undefined,
+        horaMovimiento: horaMovimiento.trim() || undefined,
+        marcarInformeElevado,
+        aceptarCargo: accion === 'ACEPTAR' ? aceptarCargo : undefined,
         observaciones: observaciones.trim() || undefined,
         notifyTarget
       });
@@ -444,6 +533,120 @@ export const CustodiaAccionModal: React.FC<CustodiaAccionModalProps> = ({
           </div>
         )}
 
+        {/* Cargo notice for Designación / Transferencia */}
+        {(accion === 'DESIGNACION' || accion === 'TRANSFERIR') && (
+          <div className="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/35 border border-amber-200 dark:border-amber-800 text-[11px] text-amber-900 dark:text-amber-200 flex items-start gap-2">
+            <UserCheck className="w-4 h-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+            <span>
+              <strong>Aceptación obligatoria del cargo:</strong> Los elementos permanecerán pendientes hasta que el usuario receptor acepte expresamente el cargo y confirme la recepción física.
+            </span>
+          </div>
+        )}
+
+        {/* Explicit Cargo Acceptance Checkbox */}
+        {accion === 'ACEPTAR' && (
+          <label className="flex items-start gap-2.5 p-3 rounded-xl border-2 border-blue-300 dark:border-blue-700 bg-blue-50/70 dark:bg-blue-950/35 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={aceptarCargo}
+              onChange={(e) => setAceptarCargo(e.target.checked)}
+              className="mt-0.5 w-4 h-4 rounded border-blue-400 text-blue-600"
+            />
+            <span className="text-xs text-blue-950 dark:text-blue-100 leading-snug">
+              <strong>Declaro aceptar el cargo</strong> y confirmo la recepción física de los elementos secuestrados seleccionados, asumiendo la responsabilidad de su cadena de custodia.
+            </span>
+          </label>
+        )}
+
+        {/* Elevación con Secuestros / Devolución sin Peritar fields */}
+        {(accion === 'ELEVAR_CON_SECUESTROS' || accion === 'DEVOLVER_SIN_PERITAR') && (
+          <div className="space-y-3 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                {accion === 'ELEVAR_CON_SECUESTROS'
+                  ? 'Juzgado / Dependencia de Destino'
+                  : 'Juzgado / Dependencia a la que se devuelve'}{' '}
+                <span className="text-rose-500">*</span>
+              </label>
+              <input
+                type="text"
+                required
+                value={destinoExterno}
+                onChange={(e) => setDestinoExterno(e.target.value)}
+                placeholder="Ej. Juzgado de Instrucción y Correccional N° 3 / Comisaría Seccional 1°"
+                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  Personal que Recibe / Retira <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={recibeNombre}
+                  onChange={(e) => setRecibeNombre(e.target.value)}
+                  placeholder="Jerarquía, Nombre y Apellido"
+                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  N° Nota / Oficio de {accion === 'ELEVAR_CON_SECUESTROS' ? 'Elevación' : 'Devolución'}
+                </label>
+                <input
+                  type="text"
+                  value={notaOficio}
+                  onChange={(e) => setNotaOficio(e.target.value)}
+                  placeholder="Ej. Nota N° 214/26"
+                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white font-mono"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  Fecha
+                </label>
+                <input
+                  type="text"
+                  value={fechaMovimiento}
+                  onChange={(e) => setFechaMovimiento(e.target.value)}
+                  placeholder="DD/MM/AAAA"
+                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white font-mono"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  Hora
+                </label>
+                <input
+                  type="text"
+                  value={horaMovimiento}
+                  onChange={(e) => setHoraMovimiento(e.target.value)}
+                  placeholder="HH:MM"
+                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white font-mono"
+                />
+              </div>
+            </div>
+
+            {accion === 'ELEVAR_CON_SECUESTROS' && expedienteId && (
+              <label className="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-200 cursor-pointer pt-1">
+                <input
+                  type="checkbox"
+                  checked={marcarInformeElevado}
+                  onChange={(e) => setMarcarInformeElevado(e.target.checked)}
+                  className="rounded border-slate-300 text-teal-600"
+                />
+                <span>Marcar también el Informe / Expediente como <strong>Elevado</strong></span>
+              </label>
+            )}
+          </div>
+        )}
+
         {/* Quick reasons for Transfer */}
         {accion === 'TRANSFERIR' && (
           <div className="flex flex-wrap gap-1.5">
@@ -460,20 +663,46 @@ export const CustodiaAccionModal: React.FC<CustodiaAccionModalProps> = ({
           </div>
         )}
 
+        {/* Quick reasons for Devolución sin peritar */}
+        {accion === 'DEVOLVER_SIN_PERITAR' && (
+          <div className="flex flex-wrap gap-1.5">
+            {QUICK_RETURN_NO_PERICIA_REASONS.map((reason) => (
+              <button
+                key={reason}
+                type="button"
+                onClick={() => setObservaciones(reason)}
+                className="text-[10px] font-semibold px-2 py-1 rounded-lg bg-orange-50 hover:bg-orange-100 dark:bg-orange-950/50 text-orange-800 dark:text-orange-300 border border-orange-200 dark:border-orange-800"
+              >
+                {reason}
+              </button>
+            ))}
+          </div>
+        )}
+
         {/* Observaciones / Motivo */}
         <div>
           <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-            {accion === 'RECHAZAR' ? 'Motivo del Rechazo' : 'Observaciones / Motivo'}{' '}
-            {accion === 'RECHAZAR' && <span className="text-rose-500">*</span>}
+            {accion === 'RECHAZAR'
+              ? 'Motivo del Rechazo'
+              : accion === 'DEVOLVER_SIN_PERITAR'
+              ? 'Motivo de Devolución sin Realizar Pericia'
+              : 'Observaciones / Motivo'}{' '}
+            {(accion === 'RECHAZAR' || accion === 'DEVOLVER_SIN_PERITAR') && (
+              <span className="text-rose-500">*</span>
+            )}
           </label>
           <textarea
             rows={2}
-            required={accion === 'RECHAZAR'}
+            required={accion === 'RECHAZAR' || accion === 'DEVOLVER_SIN_PERITAR'}
             value={observaciones}
             onChange={(e) => setObservaciones(e.target.value)}
             placeholder={
               accion === 'RECHAZAR'
-                ? 'Explique por qué no puede recibir los elementos...'
+                ? 'Explique por qué no puede recibir ni aceptar el cargo de los elementos...'
+                : accion === 'DEVOLVER_SIN_PERITAR'
+                ? 'Explique por qué se devuelve el elemento sin haberse efectuado la pericia...'
+                : accion === 'ELEVAR_CON_SECUESTROS'
+                ? 'Estado del precinto, fojas del informe y novedades de la entrega...'
                 : accion === 'DEPOSITO'
                 ? 'Estado del precinto, novedades al resguardar...'
                 : 'Detalle adicional para la cadena de custodia...'

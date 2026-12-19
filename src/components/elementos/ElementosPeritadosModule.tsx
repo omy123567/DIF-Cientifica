@@ -74,6 +74,7 @@ const ELEMENTOS_REPORT_FIELDS: ConfigurableReportField[] = [
   { key: 'custodiaResponsable', label: 'Custodio / Depósito', defaultVisible: true },
   { key: 'fechaPericia', label: 'Fecha de Pericia', defaultVisible: false },
   { key: 'personalDiligenciamiento', label: 'Personal a Cargo', defaultVisible: true },
+  { key: 'peritoFirmante', label: 'Perito Firmante', defaultVisible: true },
   { key: 'operador', label: 'Operador', defaultVisible: false },
   { key: 'caratula', label: 'Carátula', defaultVisible: false },
   { key: 'resultadoDetalle', label: 'Resultado Detallado', defaultVisible: false },
@@ -195,6 +196,7 @@ export const ElementosPeritadosModule: React.FC<ElementosPeritadosModuleProps> =
     estadoPericia: EstadoElementoPericia;
     fechaPericia: string;
     personalDiligenciamiento: string;
+    peritoFirmante: string;
     operador: string;
     resultadoDetalle: string;
     observaciones: string;
@@ -206,6 +208,7 @@ export const ElementosPeritadosModule: React.FC<ElementosPeritadosModuleProps> =
   const [resEstadoPericia, setResEstadoPericia] = useState<EstadoElementoPericia>('Exitoso');
   const [resFechaPericia, setResFechaPericia] = useState('');
   const [resPersonalDiligenciamiento, setResPersonalDiligenciamiento] = useState('');
+  const [resPeritoFirmante, setResPeritoFirmante] = useState('');
   const [resOperador, setResOperador] = useState('');
   const [resTarea, setResTarea] = useState(DEFAULT_TAREAS[0]);
   const [showAddResTarea, setShowAddResTarea] = useState(false);
@@ -245,6 +248,11 @@ export const ElementosPeritadosModule: React.FC<ElementosPeritadosModuleProps> =
     return Array.from(new Set(merged));
   }, [catalogs, localAddedTareas, resTarea]);
 
+  const peritosFirmantesList = useMemo(
+    () => personalList.filter((p) => Boolean(p.esPeritoFirmante)),
+    [personalList]
+  );
+
   const yearsOptions = useMemo(() => {
     const yrs = new Set<string>();
     elementos.forEach((e) => {
@@ -279,6 +287,7 @@ export const ElementosPeritadosModule: React.FC<ElementosPeritadosModuleProps> =
           el.caratula,
           el.informeTecnicoNro,
           el.personalDiligenciamiento,
+          el.peritoFirmante,
           el.operador,
           el.capacidad,
           el.color,
@@ -342,6 +351,7 @@ export const ElementosPeritadosModule: React.FC<ElementosPeritadosModuleProps> =
         el.caratula,
         el.informeTecnicoNro,
         el.personalDiligenciamiento,
+        el.peritoFirmante,
         el.capacidad,
         el.color,
         el.estadoFisico,
@@ -479,6 +489,7 @@ export const ElementosPeritadosModule: React.FC<ElementosPeritadosModuleProps> =
       estadoPericia: el.estadoPericia || 'Pendiente',
       fechaPericia: el.fechaPericia || '',
       personalDiligenciamiento: el.personalDiligenciamiento || '',
+      peritoFirmante: el.peritoFirmante || '',
       operador: el.operador || '',
       resultadoDetalle: el.resultadoDetalle || '',
       observaciones: el.observaciones || ''
@@ -498,6 +509,7 @@ export const ElementosPeritadosModule: React.FC<ElementosPeritadosModuleProps> =
     setResPersonalDiligenciamiento(
       el.personalDiligenciamiento || meta?.custom.personalDiligenciamiento || meta?.exp.personalAsignado || ''
     );
+    setResPeritoFirmante(el.peritoFirmante || '');
     setResOperador(el.operador || '');
     setResTarea(el.tareaRealizada || tareasOptions[0] || DEFAULT_TAREAS[0]);
     setResClaveAcceso(el.claveAcceso || '');
@@ -576,6 +588,7 @@ export const ElementosPeritadosModule: React.FC<ElementosPeritadosModuleProps> =
         informeTecnicoNro: meta?.custom.informeTecnicoNro || editingElemento?.informeTecnicoNro || '',
         personalDiligenciamiento:
           preservedResultMeta?.personalDiligenciamiento || meta?.custom.personalDiligenciamiento || meta?.exp.personalAsignado || '',
+        peritoFirmante: preservedResultMeta?.peritoFirmante || '',
         operador: preservedResultMeta?.operador || '',
         elemento: resolvedElemento,
         marca: resolvedMarca,
@@ -632,6 +645,7 @@ export const ElementosPeritadosModule: React.FC<ElementosPeritadosModuleProps> =
         estadoPericia: resEstadoPericia,
         fechaPericia: resFechaPericia.trim(),
         personalDiligenciamiento: resPersonalDiligenciamiento.trim(),
+        peritoFirmante: resPeritoFirmante.trim(),
         operador: resOperador.trim(),
         tareaRealizada: resolvedTarea,
         claveAcceso: resultFieldProfile.showClaveAcceso ? resClaveAcceso.trim() : resultTarget.claveAcceso || '',
@@ -712,6 +726,7 @@ export const ElementosPeritadosModule: React.FC<ElementosPeritadosModuleProps> =
         custodiaResponsable: responsable,
         fechaPericia: el.fechaPericia || '-',
         personalDiligenciamiento: el.personalDiligenciamiento || '-',
+        peritoFirmante: el.peritoFirmante || '-',
         operador: el.operador || '-',
         caratula: el.caratula || '-',
         resultadoDetalle: el.resultadoDetalle || '-',
@@ -1459,6 +1474,11 @@ export const ElementosPeritadosModule: React.FC<ElementosPeritadosModuleProps> =
                             <div className="text-[11px] text-slate-500 max-w-[170px] truncate" title={el.personalDiligenciamiento}>
                               {el.personalDiligenciamiento || 'Sin asignar'}
                             </div>
+                            {el.peritoFirmante && (
+                              <div className="text-[10px] text-emerald-700 dark:text-emerald-400 font-semibold max-w-[170px] truncate" title={`Perito Firmante: ${el.peritoFirmante}`}>
+                                Firm.: {el.peritoFirmante}
+                              </div>
+                            )}
                             {el.operador && (
                               <div className="text-[10px] text-indigo-600 dark:text-indigo-400 font-semibold max-w-[170px] truncate" title={`Operador: ${el.operador}`}>
                                 Op.: {el.operador}
@@ -2028,6 +2048,52 @@ export const ElementosPeritadosModule: React.FC<ElementosPeritadosModuleProps> =
                       )}
                   </select>
                 </div>
+
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    Perito Firmante
+                  </label>
+                  <select
+                    value={resPeritoFirmante}
+                    onChange={(e) => setResPeritoFirmante(e.target.value)}
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-emerald-300 dark:border-emerald-800 bg-emerald-50/40 dark:bg-emerald-950/20 text-slate-900 dark:text-white font-semibold"
+                  >
+                    <option value="">Seleccionar Perito Firmante...</option>
+                    {peritosFirmantesList.map((p) => {
+                      const label = `${p.jerarquia || ''} ${p.apellidoNombre || ''}`.trim();
+                      return (
+                        <option key={`res-firm-${p.id || label}`} value={label}>
+                          {label}
+                        </option>
+                      );
+                    })}
+                    {resPeritoFirmante &&
+                      !peritosFirmantesList.some(
+                        (p) => `${p.jerarquia || ''} ${p.apellidoNombre || ''}`.trim() === resPeritoFirmante
+                      ) && (
+                        <option value={resPeritoFirmante}>
+                          {resPeritoFirmante} (no marcado actualmente)
+                        </option>
+                      )}
+                  </select>
+                  {peritosFirmantesList.length === 0 && (
+                    <p className="text-[11px] text-amber-700 dark:text-amber-300 mt-1">
+                      No hay efectivos marcados como Perito Firmante.{' '}
+                      {onNavigate && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setResultTarget(null);
+                            onNavigate('personal');
+                          }}
+                          className="font-bold underline hover:text-amber-800 dark:hover:text-amber-200"
+                        >
+                          Habilitarlos en Personal &amp; Legajo
+                        </button>
+                      )}
+                    </p>
+                  )}
+                </div>
               </div>
 
               <div>
@@ -2227,6 +2293,10 @@ export const ElementosPeritadosModule: React.FC<ElementosPeritadosModuleProps> =
               <div>
                 <span className="text-[10px] font-bold uppercase text-slate-400 block">Operador</span>
                 <span className="font-semibold">{viewingElemento.operador || '-'}</span>
+              </div>
+              <div className="col-span-2">
+                <span className="text-[10px] font-bold uppercase text-slate-400 block">Perito Firmante</span>
+                <span className="font-semibold text-emerald-700 dark:text-emerald-400">{viewingElemento.peritoFirmante || '-'}</span>
               </div>
             </div>
 

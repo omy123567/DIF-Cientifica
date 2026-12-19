@@ -1633,6 +1633,7 @@ export function generateExpedienteCasoReportDoc(
                 el.resultadoDetalle ? `Res.: ${el.resultadoDetalle}` : '',
                 el.observaciones ? `Obs.: ${el.observaciones}` : '',
                 el.operador ? `Operador: ${el.operador}` : '',
+                el.peritoFirmante ? `Firmante: ${el.peritoFirmante}` : '',
                 el.fechaPericia || el.personalDiligenciamiento
                   ? `(${[el.fechaPericia, el.personalDiligenciamiento].filter(Boolean).join(' - ')})`
                   : ''
@@ -1646,6 +1647,7 @@ export function generateExpedienteCasoReportDoc(
               [
                 el.fechaPericia || '',
                 el.personalDiligenciamiento || '',
+                el.peritoFirmante ? `Firmante: ${el.peritoFirmante}` : '',
                 el.operador ? `Op.: ${el.operador}` : ''
               ].filter(Boolean).join('\n') || '-'
             ];
@@ -1990,6 +1992,7 @@ export function generateElementosPeritadosReportDoc(
     const periciaStr = [
       el.fechaPericia ? `Fecha: ${el.fechaPericia}` : '',
       el.personalDiligenciamiento ? `Perito: ${el.personalDiligenciamiento}` : '',
+      el.peritoFirmante ? `Firmante: ${el.peritoFirmante}` : '',
       el.operador ? `Op.: ${el.operador}` : ''
     ]
       .filter(Boolean)

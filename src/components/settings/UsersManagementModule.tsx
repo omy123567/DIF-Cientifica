@@ -76,6 +76,7 @@ const SYSTEM_ROLE_NAMES = [
   'Cargador de Datos',
   'Operador',
   'Perito Forense',
+  'Encargado de Seguimiento',
   'Jefe de Turno',
   'Auditor',
   'Administrador',
@@ -252,6 +253,7 @@ export const UsersManagementModule: React.FC<UsersManagementModuleProps> = ({
   const [canChangeUserPasswords, setCanChangeUserPasswords] = useState<boolean>(false);
   const [canManageUser2FA, setCanManageUser2FA] = useState<boolean>(false);
   const [canConfigurePlazos, setCanConfigurePlazos] = useState<boolean>(false);
+  const [canManageSeguimientoExpedientes, setCanManageSeguimientoExpedientes] = useState<boolean>(false);
   const [canAdminModules, setCanAdminModules] = useState<boolean>(false);
   const [allowedModules, setAllowedModules] = useState<string[]>([
     'dashboard',
@@ -281,6 +283,7 @@ export const UsersManagementModule: React.FC<UsersManagementModuleProps> = ({
   const [roleCanChangeUserPasswords, setRoleCanChangeUserPasswords] = useState(false);
   const [roleCanManageUser2FA, setRoleCanManageUser2FA] = useState(false);
   const [roleCanConfigurePlazos, setRoleCanConfigurePlazos] = useState(false);
+  const [roleCanManageSeguimientoExpedientes, setRoleCanManageSeguimientoExpedientes] = useState(false);
   const [roleCanAdminModules, setRoleCanAdminModules] = useState(false);
   const [roleAllowedModules, setRoleAllowedModules] = useState<string[]>([
     'dashboard',
@@ -416,6 +419,13 @@ export const UsersManagementModule: React.FC<UsersManagementModuleProps> = ({
       setCanChangeUserPasswords(ro ? false : Boolean(foundRole.canChangeUserPasswords));
       setCanManageUser2FA(ro ? false : Boolean(foundRole.canManageUser2FA));
       setCanConfigurePlazos(ro ? false : Boolean(foundRole.canConfigurePlazos));
+      setCanManageSeguimientoExpedientes(
+        ro
+          ? false
+          : (foundRole.canManageSeguimientoExpedientes !== undefined
+              ? Boolean(foundRole.canManageSeguimientoExpedientes)
+              : foundRole.nombre.toLowerCase() === 'administrador' || foundRole.nombre.toLowerCase() === 'encargado de seguimiento')
+      );
       setAllowedModules((foundRole.allowedModules || []).filter(m => validModIds.has(m)));
       setCanAdminModules(ro ? false : Boolean(foundRole.canAdminModules));
       return;
@@ -431,6 +441,7 @@ export const UsersManagementModule: React.FC<UsersManagementModuleProps> = ({
       setCanChangeUserPasswords(true);
       setCanManageUser2FA(true);
       setCanConfigurePlazos(true);
+      setCanManageSeguimientoExpedientes(true);
       setAllowedModules(AVAILABLE_MODULES.map(m => m.id));
       setCanAdminModules(true);
     } else if (newRoleName === 'Administrador') {
@@ -443,8 +454,22 @@ export const UsersManagementModule: React.FC<UsersManagementModuleProps> = ({
       setCanChangeUserPasswords(false);
       setCanManageUser2FA(false);
       setCanConfigurePlazos(true);
+      setCanManageSeguimientoExpedientes(true);
       setAllowedModules(AVAILABLE_MODULES.filter(m => !m.superuserOnly && m.id !== 'modulos').map(m => m.id));
       setCanAdminModules(true);
+    } else if (newRoleName === 'Encargado de Seguimiento') {
+      setReadOnly(false);
+      setCanCreate(true);
+      setCanEdit(true);
+      setCanDelete(false);
+      setCanExport(true);
+      setCanResetCounters(false);
+      setCanChangeUserPasswords(false);
+      setCanManageUser2FA(false);
+      setCanConfigurePlazos(false);
+      setCanManageSeguimientoExpedientes(true);
+      setAllowedModules(['dashboard', 'expedientes', 'seguimiento_expedientes', 'sin_oficio', 'elementos', 'informes_tecnicos', 'notificaciones', 'calendario', 'numerario', 'ppi']);
+      setCanAdminModules(false);
     } else if (newRoleName === 'Solo Lectura') {
       setReadOnly(true);
       setCanCreate(false);
@@ -455,6 +480,7 @@ export const UsersManagementModule: React.FC<UsersManagementModuleProps> = ({
       setCanChangeUserPasswords(false);
       setCanManageUser2FA(false);
       setCanConfigurePlazos(false);
+      setCanManageSeguimientoExpedientes(false);
       setAllowedModules(['dashboard', 'expedientes', 'seguimiento_expedientes', 'sin_oficio', 'elementos', 'informes_tecnicos', 'notificaciones', 'calendario', 'numerario', 'ppi', 'personal']);
       setCanAdminModules(false);
     } else if (newRoleName === 'Cargador de Datos') {
@@ -467,6 +493,7 @@ export const UsersManagementModule: React.FC<UsersManagementModuleProps> = ({
       setCanChangeUserPasswords(false);
       setCanManageUser2FA(false);
       setCanConfigurePlazos(false);
+      setCanManageSeguimientoExpedientes(false);
       setAllowedModules(['dashboard', 'expedientes', 'seguimiento_expedientes', 'sin_oficio', 'elementos', 'informes_tecnicos', 'notificaciones', 'calendario', 'numerario', 'ppi', 'personal']);
       setCanAdminModules(false);
     } else if (newRoleName === 'Auditor') {
@@ -479,6 +506,7 @@ export const UsersManagementModule: React.FC<UsersManagementModuleProps> = ({
       setCanChangeUserPasswords(false);
       setCanManageUser2FA(false);
       setCanConfigurePlazos(false);
+      setCanManageSeguimientoExpedientes(false);
       setAllowedModules(['dashboard', 'tareas', 'expedientes', 'seguimiento_expedientes', 'sin_oficio', 'elementos', 'informes_tecnicos', 'notificaciones', 'calendario', 'numerario', 'ppi', 'personal']);
       setCanAdminModules(false);
     } else if (newRoleName === 'Jefe de Turno') {
@@ -491,6 +519,7 @@ export const UsersManagementModule: React.FC<UsersManagementModuleProps> = ({
       setCanChangeUserPasswords(false);
       setCanManageUser2FA(false);
       setCanConfigurePlazos(false);
+      setCanManageSeguimientoExpedientes(false);
       setAllowedModules(['dashboard', 'expedientes', 'seguimiento_expedientes', 'sin_oficio', 'elementos', 'informes_tecnicos', 'notificaciones', 'calendario', 'numerario', 'ppi', 'personal']);
       setCanAdminModules(false);
     } else {
@@ -503,6 +532,7 @@ export const UsersManagementModule: React.FC<UsersManagementModuleProps> = ({
       setCanChangeUserPasswords(false);
       setCanManageUser2FA(false);
       setCanConfigurePlazos(false);
+      setCanManageSeguimientoExpedientes(false);
       setAllowedModules(['dashboard', 'expedientes', 'seguimiento_expedientes', 'sin_oficio', 'elementos', 'informes_tecnicos', 'notificaciones', 'calendario', 'numerario', 'ppi', 'personal']);
       setCanAdminModules(false);
     }
@@ -529,6 +559,7 @@ export const UsersManagementModule: React.FC<UsersManagementModuleProps> = ({
     setCanChangeUserPasswords(false);
     setCanManageUser2FA(false);
     setCanConfigurePlazos(false);
+    setCanManageSeguimientoExpedientes(false);
     setCanAdminModules(false);
     setAllowedModules([
       'dashboard',
@@ -572,6 +603,15 @@ export const UsersManagementModule: React.FC<UsersManagementModuleProps> = ({
         : (isRo
             ? false
             : (u.canConfigurePlazos !== undefined ? Boolean(u.canConfigurePlazos) : u.rol === 'Administrador'))
+    );
+    setCanManageSeguimientoExpedientes(
+      isSuper
+        ? true
+        : (isRo
+            ? false
+            : (u.canManageSeguimientoExpedientes !== undefined
+                ? Boolean(u.canManageSeguimientoExpedientes)
+                : u.rol === 'Administrador' || u.rol.toLowerCase() === 'encargado de seguimiento'))
     );
     setCanAdminModules(isSuper ? true : (isRo ? false : Boolean(u.canAdminModules)));
     setAllowedModules((u.allowedModules || visibleAvailableModules.map(m => m.id)).filter(m => validModIds.has(m)));
@@ -629,6 +669,7 @@ export const UsersManagementModule: React.FC<UsersManagementModuleProps> = ({
         canChangeUserPasswords: isSuper ? true : (effectiveReadOnly ? false : canChangeUserPasswords),
         canManageUser2FA: isSuper ? true : (effectiveReadOnly ? false : canManageUser2FA),
         canConfigurePlazos: isSuper ? true : (effectiveReadOnly ? false : canConfigurePlazos),
+        canManageSeguimientoExpedientes: isSuper ? true : (effectiveReadOnly ? false : canManageSeguimientoExpedientes),
         allowedModules: sanitizedModules,
         allowedDelegacionIds: [1],
         canAdminModules: isSuper ? true : (effectiveReadOnly ? false : canAdminModules)
@@ -697,6 +738,7 @@ export const UsersManagementModule: React.FC<UsersManagementModuleProps> = ({
     setRoleCanChangeUserPasswords(false);
     setRoleCanManageUser2FA(false);
     setRoleCanConfigurePlazos(false);
+    setRoleCanManageSeguimientoExpedientes(false);
     setRoleCanAdminModules(false);
     setRoleAllowedModules([
       'dashboard',
@@ -733,6 +775,15 @@ export const UsersManagementModule: React.FC<UsersManagementModuleProps> = ({
         : (isRo
             ? false
             : (r.canConfigurePlazos !== undefined ? Boolean(r.canConfigurePlazos) : r.nombre === 'Administrador'))
+    );
+    setRoleCanManageSeguimientoExpedientes(
+      isSuper
+        ? true
+        : (isRo
+            ? false
+            : (r.canManageSeguimientoExpedientes !== undefined
+                ? Boolean(r.canManageSeguimientoExpedientes)
+                : r.nombre === 'Administrador' || r.nombre.toLowerCase() === 'encargado de seguimiento'))
     );
     setRoleCanAdminModules(isSuper ? true : (isRo ? false : !!r.canAdminModules));
     setRoleAllowedModules((r.allowedModules || []).filter(m => validModIds.has(m)));
@@ -784,6 +835,7 @@ export const UsersManagementModule: React.FC<UsersManagementModuleProps> = ({
         canChangeUserPasswords: isSuperRole ? true : (ro ? false : roleCanChangeUserPasswords),
         canManageUser2FA: isSuperRole ? true : (ro ? false : roleCanManageUser2FA),
         canConfigurePlazos: isSuperRole ? true : (ro ? false : roleCanConfigurePlazos),
+        canManageSeguimientoExpedientes: isSuperRole ? true : (ro ? false : roleCanManageSeguimientoExpedientes),
         allDelegacionesAccess: false,
         canAdminModules: isSuperRole ? true : (ro ? false : roleCanAdminModules),
         allowedModules: isSuperRole ? roleAllowedModules : roleAllowedModules.filter(m => m !== 'auditoria'),
@@ -1068,6 +1120,7 @@ export const UsersManagementModule: React.FC<UsersManagementModuleProps> = ({
                     const uCanChangePw = isSuper || (!isRo && Boolean(u.canChangeUserPasswords));
                     const uCanManage2FA = isSuper || (!isRo && Boolean(u.canManageUser2FA));
                     const uCanPlazos = isSuper || (!isRo && (u.canConfigurePlazos !== undefined ? Boolean(u.canConfigurePlazos) : u.rol === 'Administrador'));
+                    const uCanSeguimiento = isSuper || (!isRo && (u.canManageSeguimientoExpedientes !== undefined ? Boolean(u.canManageSeguimientoExpedientes) : (u.rol === 'Administrador' || u.rol.toLowerCase() === 'encargado de seguimiento')));
                     const actorCanTarget = isSuper ? perms.isSuperuser : true;
 
                     return (
@@ -1171,6 +1224,11 @@ export const UsersManagementModule: React.FC<UsersManagementModuleProps> = ({
                                       {uCanPlazos && (
                                         <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300">
                                           Plazos
+                                        </span>
+                                      )}
+                                      {uCanSeguimiento && (
+                                        <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-violet-50 dark:bg-violet-950/60 text-violet-700 dark:text-violet-300">
+                                          Seguimiento
                                         </span>
                                       )}
                                     </div>
@@ -1588,6 +1646,11 @@ export const UsersManagementModule: React.FC<UsersManagementModuleProps> = ({
                               Plazos
                             </span>
                           )}
+                          {!r.readOnly && (r.canManageSeguimientoExpedientes || r.nombre === 'Administrador' || r.nombre === 'superusuario' || r.nombre.toLowerCase() === 'encargado de seguimiento') && (
+                            <span className="px-1.5 py-0.2 rounded text-[10px] font-bold bg-violet-50 dark:bg-violet-950/60 text-violet-700 dark:text-violet-300">
+                              Seguimiento
+                            </span>
+                          )}
                         </div>
                       </div>
                       <div className="flex items-center justify-between">
@@ -1902,6 +1965,7 @@ export const UsersManagementModule: React.FC<UsersManagementModuleProps> = ({
                       <option value="Cargador de Datos">Cargador de Datos (Solo alta de registros)</option>
                       <option value="Operador">Operador (Carga y edición sin borrado)</option>
                       <option value="Perito Forense">Perito Forense (Pericias y evidencias)</option>
+                      <option value="Encargado de Seguimiento">Encargado de Seguimiento (Administra Seguimiento de Expedientes)</option>
                       <option value="Jefe de Turno">Jefe de Turno (Supervisión y reinicio de series)</option>
                       <option value="Auditor">Auditor (Solo lectura y auditoría)</option>
                       <option value="Administrador">Administrador (Gestión completa del sistema)</option>
@@ -1957,6 +2021,7 @@ export const UsersManagementModule: React.FC<UsersManagementModuleProps> = ({
                           setCanChangeUserPasswords(false);
                           setCanManageUser2FA(false);
                           setCanConfigurePlazos(false);
+                          setCanManageSeguimientoExpedientes(false);
                           setCanAdminModules(false);
                         } else {
                           setCanCreate(true);
@@ -2109,6 +2174,26 @@ export const UsersManagementModule: React.FC<UsersManagementModuleProps> = ({
                         }
                       }}
                       className="w-4 h-4 rounded text-sky-600"
+                    />
+                  </label>
+
+                  <label className={`flex items-center justify-between p-2.5 rounded-xl border ${rol !== 'superusuario' && readOnly ? 'opacity-50' : ''} bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 cursor-pointer sm:col-span-2`}>
+                    <div>
+                      <span className="text-xs font-bold text-slate-900 dark:text-white block">Administrar Seguimiento de Expedientes (botón derecho)</span>
+                      <span className="text-[10px] text-slate-500">Permite registrar novedades, cambiar estado/prioridad, programar controles y marcar alertas en Seguimiento de Expedientes</span>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={rol === 'superusuario' || (!readOnly && canManageSeguimientoExpedientes)}
+                      disabled={rol === 'superusuario'}
+                      onChange={(e) => {
+                        setCanManageSeguimientoExpedientes(e.target.checked);
+                        if (e.target.checked) {
+                          setReadOnly(false);
+                          setAllowedModules((prev) => (prev.includes('seguimiento_expedientes') ? prev : [...prev, 'seguimiento_expedientes']));
+                        }
+                      }}
+                      className="w-4 h-4 rounded text-violet-600"
                     />
                   </label>
                 </div>
@@ -2289,6 +2374,7 @@ export const UsersManagementModule: React.FC<UsersManagementModuleProps> = ({
                           setRoleCanChangeUserPasswords(false);
                           setRoleCanManageUser2FA(false);
                           setRoleCanConfigurePlazos(false);
+                          setRoleCanManageSeguimientoExpedientes(false);
                           setRoleCanAdminModules(false);
                         } else {
                           setRoleCanCreate(true);
@@ -2440,6 +2526,26 @@ export const UsersManagementModule: React.FC<UsersManagementModuleProps> = ({
                         }
                       }}
                       className="w-4 h-4 rounded text-sky-600"
+                    />
+                  </label>
+
+                  <label className={`flex items-center justify-between p-2.5 rounded-xl border ${roleReadOnly ? 'opacity-50' : ''} bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 cursor-pointer sm:col-span-2`}>
+                    <div>
+                      <span className="text-xs font-bold text-slate-900 dark:text-white block">Administrar Seguimiento de Expedientes (botón derecho)</span>
+                      <span className="text-[10px] text-slate-500">Habilita el menú contextual de administración en el módulo Seguimiento de Expedientes</span>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={!roleReadOnly && roleCanManageSeguimientoExpedientes}
+                      disabled={roleNombre === 'superusuario'}
+                      onChange={(e) => {
+                        setRoleCanManageSeguimientoExpedientes(e.target.checked);
+                        if (e.target.checked) {
+                          setRoleReadOnly(false);
+                          setRoleAllowedModules((prev) => (prev.includes('seguimiento_expedientes') ? prev : [...prev, 'seguimiento_expedientes']));
+                        }
+                      }}
+                      className="w-4 h-4 rounded text-violet-600"
                     />
                   </label>
                 </div>

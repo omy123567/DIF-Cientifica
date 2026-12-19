@@ -22,7 +22,9 @@ import {
   History,
   UserCheck,
   XCircle,
-  PackageOpen
+  PackageOpen,
+  Scale,
+  Undo2
 } from 'lucide-react';
 import {
   Expediente,
@@ -463,6 +465,8 @@ export const InformesTecnicosModule: React.FC<InformesTecnicosModuleProps> = ({
       EN_PODER_PERITO: 0,
       TRANSFERIDO_PENDIENTE: 0,
       EN_DEPOSITO: 0,
+      ELEVADO_JUZGADO: 0,
+      DEVUELTO_SIN_PERITAR: 0,
       RECHAZADO: 0,
       SIN_ASIGNAR: 0
     };
@@ -1495,6 +1499,7 @@ export const InformesTecnicosModule: React.FC<InformesTecnicosModuleProps> = ({
           expedienteId={custodiaModal.record.expediente?.id || null}
           informeTecnicoNro={custodiaModal.record.hasAssignedNro ? custodiaModal.record.informeNro : ''}
           titleContext={`${custodiaModal.record.hasAssignedNro ? `Inf. Téc. N° ${custodiaModal.record.informeNro}` : custodiaModal.record.causaLabel} — ${custodiaModal.record.causaLabel}`}
+          defaultDestino={custodiaModal.record.juzgado || custodiaModal.record.dependencia}
           currentUserId={currentUser?.id}
           onClose={() => setCustodiaModal(null)}
           onSuccess={onRefresh}
@@ -1526,10 +1531,7 @@ export const InformesTecnicosModule: React.FC<InformesTecnicosModuleProps> = ({
         const canAcceptOrReject =
           rec.linkedElementos.length > 0 &&
           (rec.custodia.pendingForCurrentUser.length > 0 ||
-            (rec.custodia.hasPending &&
-              (currentUser?.rol === 'superusuario' ||
-                currentUser?.rol === 'Administrador' ||
-                currentUser?.rol === 'Jefe de Turno')));
+            (rec.custodia.hasPending && currentUser?.rol === 'superusuario'));
         const hasInDeposito = rec.custodia.byEstado.EN_DEPOSITO > 0;
 
         return (
@@ -1570,7 +1572,7 @@ export const InformesTecnicosModule: React.FC<InformesTecnicosModuleProps> = ({
                     className="w-full px-3 py-2 flex items-center gap-2.5 text-left font-semibold text-blue-700 dark:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950/40"
                   >
                     <CheckCircle2 className="w-4 h-4 text-blue-600 shrink-0" />
-                    <span>Aceptar Recepción de Elementos</span>
+                    <span>Aceptar Cargo y Recepción</span>
                   </button>
 
                   <button
@@ -1582,7 +1584,7 @@ export const InformesTecnicosModule: React.FC<InformesTecnicosModuleProps> = ({
                     className="w-full px-3 py-2 flex items-center gap-2.5 text-left text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/40"
                   >
                     <XCircle className="w-4 h-4 text-rose-600 shrink-0" />
-                    <span>Rechazar Recepción</span>
+                    <span>Rechazar Cargo / Recepción</span>
                   </button>
                 </>
               )}
@@ -1650,6 +1652,42 @@ export const InformesTecnicosModule: React.FC<InformesTecnicosModuleProps> = ({
                       <span>Retirar de Depósito de Secuestro</span>
                     </button>
                   )}
+
+                  <button
+                    type="button"
+                    disabled={rec.elementosCount === 0}
+                    onClick={() => {
+                      if (rec.elementosCount === 0) return;
+                      setContextMenu(null);
+                      setCustodiaModal({ accion: 'ELEVAR_CON_SECUESTROS', record: rec });
+                    }}
+                    className={`w-full px-3 py-2 flex items-center gap-2.5 text-left ${
+                      rec.elementosCount > 0
+                        ? 'text-teal-800 dark:text-teal-300 hover:bg-teal-50 dark:hover:bg-teal-950/40'
+                        : 'text-slate-400 cursor-not-allowed'
+                    }`}
+                  >
+                    <Scale className="w-4 h-4 text-teal-600 shrink-0" />
+                    <span>Elevar Informe c/Secuestros (Juzgado/Dep.)</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={rec.elementosCount === 0}
+                    onClick={() => {
+                      if (rec.elementosCount === 0) return;
+                      setContextMenu(null);
+                      setCustodiaModal({ accion: 'DEVOLVER_SIN_PERITAR', record: rec });
+                    }}
+                    className={`w-full px-3 py-2 flex items-center gap-2.5 text-left ${
+                      rec.elementosCount > 0
+                        ? 'text-orange-800 dark:text-orange-300 hover:bg-orange-50 dark:hover:bg-orange-950/40'
+                        : 'text-slate-400 cursor-not-allowed'
+                    }`}
+                  >
+                    <Undo2 className="w-4 h-4 text-orange-600 shrink-0" />
+                    <span>Devolver Elemento sin Peritar</span>
+                  </button>
                 </>
               )}
 
