@@ -194,6 +194,7 @@ export interface ElementoPeritado {
   estadoFisico?: string;
   colorEstado?: string;
   precinto?: string;
+  stant?: string;
   claveAcceso?: string;
   estadoPericia?: EstadoElementoPericia;
   resultadoDetalle?: string;
@@ -489,6 +490,7 @@ export interface DynamicCatalog {
     | 'ElementoTipo'
     | 'MarcaElemento'
     | 'TareaPericial'
+    | 'SalaStand'
     | string;
   value: string;
   orderIndex?: number;

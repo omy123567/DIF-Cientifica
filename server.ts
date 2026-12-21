@@ -243,6 +243,7 @@ function initializeSchema() {
       estadoFisico TEXT,
       colorEstado TEXT,
       precinto TEXT,
+      stant TEXT,
       claveAcceso TEXT,
       estadoPericia TEXT DEFAULT 'Pendiente',
       resultadoDetalle TEXT,
@@ -480,6 +481,7 @@ function initializeSchema() {
     'ALTER TABLE elementos_peritados ADD COLUMN resultadoDetalle TEXT',
     'ALTER TABLE elementos_peritados ADD COLUMN operador TEXT',
     'ALTER TABLE elementos_peritados ADD COLUMN peritoFirmante TEXT',
+    'ALTER TABLE elementos_peritados ADD COLUMN stant TEXT',
     "ALTER TABLE elementos_peritados ADD COLUMN custodiaEstado TEXT DEFAULT 'SIN_ASIGNAR'",
     'ALTER TABLE elementos_peritados ADD COLUMN custodiaUsuarioId INTEGER',
     'ALTER TABLE elementos_peritados ADD COLUMN custodiaUsuarioNombre TEXT',
@@ -535,7 +537,7 @@ function initializeSchema() {
       readOnly: 1,
       canExport: 1,
       canResetCounters: 0,
-      allowedModules: JSON.stringify(['dashboard', 'expedientes', 'seguimiento_expedientes', 'sin_oficio', 'elementos', 'informes_tecnicos', 'notificaciones', 'calendario', 'numerario', 'ppi', 'personal']),
+      allowedModules: JSON.stringify(['dashboard', 'expedientes', 'seguimiento_expedientes', 'sin_oficio', 'elementos', 'sala_secuestros', 'informes_tecnicos', 'notificaciones', 'calendario', 'numerario', 'ppi', 'personal']),
       allDelegacionesAccess: 0,
       canAdminModules: 0,
       isSystem: 1
@@ -549,7 +551,7 @@ function initializeSchema() {
       readOnly: 0,
       canExport: 1,
       canResetCounters: 0,
-      allowedModules: JSON.stringify(['dashboard', 'expedientes', 'seguimiento_expedientes', 'sin_oficio', 'elementos', 'informes_tecnicos', 'notificaciones', 'calendario', 'numerario', 'ppi', 'personal']),
+      allowedModules: JSON.stringify(['dashboard', 'expedientes', 'seguimiento_expedientes', 'sin_oficio', 'elementos', 'sala_secuestros', 'informes_tecnicos', 'notificaciones', 'calendario', 'numerario', 'ppi', 'personal']),
       allDelegacionesAccess: 0,
       canAdminModules: 0,
       isSystem: 1
@@ -563,7 +565,7 @@ function initializeSchema() {
       readOnly: 0,
       canExport: 1,
       canResetCounters: 0,
-      allowedModules: JSON.stringify(['dashboard', 'expedientes', 'seguimiento_expedientes', 'sin_oficio', 'elementos', 'informes_tecnicos', 'notificaciones', 'calendario', 'numerario', 'ppi', 'personal']),
+      allowedModules: JSON.stringify(['dashboard', 'expedientes', 'seguimiento_expedientes', 'sin_oficio', 'elementos', 'sala_secuestros', 'informes_tecnicos', 'notificaciones', 'calendario', 'numerario', 'ppi', 'personal']),
       allDelegacionesAccess: 0,
       canAdminModules: 0,
       isSystem: 1
@@ -577,7 +579,7 @@ function initializeSchema() {
       readOnly: 0,
       canExport: 1,
       canResetCounters: 0,
-      allowedModules: JSON.stringify(['dashboard', 'expedientes', 'seguimiento_expedientes', 'sin_oficio', 'elementos', 'informes_tecnicos', 'notificaciones', 'calendario', 'numerario', 'ppi']),
+      allowedModules: JSON.stringify(['dashboard', 'expedientes', 'seguimiento_expedientes', 'sin_oficio', 'elementos', 'sala_secuestros', 'informes_tecnicos', 'notificaciones', 'calendario', 'numerario', 'ppi']),
       allDelegacionesAccess: 0,
       canAdminModules: 0,
       isSystem: 0
@@ -591,7 +593,7 @@ function initializeSchema() {
       readOnly: 0,
       canExport: 1,
       canResetCounters: 1,
-      allowedModules: JSON.stringify(['dashboard', 'expedientes', 'seguimiento_expedientes', 'sin_oficio', 'elementos', 'informes_tecnicos', 'notificaciones', 'calendario', 'numerario', 'ppi', 'personal']),
+      allowedModules: JSON.stringify(['dashboard', 'expedientes', 'seguimiento_expedientes', 'sin_oficio', 'elementos', 'sala_secuestros', 'informes_tecnicos', 'notificaciones', 'calendario', 'numerario', 'ppi', 'personal']),
       allDelegacionesAccess: 0,
       canAdminModules: 0,
       isSystem: 0
@@ -605,7 +607,7 @@ function initializeSchema() {
       readOnly: 1,
       canExport: 1,
       canResetCounters: 0,
-      allowedModules: JSON.stringify(['dashboard', 'tareas', 'expedientes', 'seguimiento_expedientes', 'sin_oficio', 'elementos', 'informes_tecnicos', 'notificaciones', 'calendario', 'numerario', 'ppi', 'personal']),
+      allowedModules: JSON.stringify(['dashboard', 'tareas', 'expedientes', 'seguimiento_expedientes', 'sin_oficio', 'elementos', 'sala_secuestros', 'informes_tecnicos', 'notificaciones', 'calendario', 'numerario', 'ppi', 'personal']),
       allDelegacionesAccess: 1,
       canAdminModules: 0,
       isSystem: 0
@@ -620,7 +622,7 @@ function initializeSchema() {
       canExport: 1,
       canResetCounters: 0,
       canManageSeguimientoExpedientes: 1,
-      allowedModules: JSON.stringify(['dashboard', 'expedientes', 'seguimiento_expedientes', 'sin_oficio', 'elementos', 'informes_tecnicos', 'notificaciones', 'calendario', 'numerario', 'ppi']),
+      allowedModules: JSON.stringify(['dashboard', 'expedientes', 'seguimiento_expedientes', 'sin_oficio', 'elementos', 'sala_secuestros', 'informes_tecnicos', 'notificaciones', 'calendario', 'numerario', 'ppi']),
       allDelegacionesAccess: 0,
       canAdminModules: 0,
       isSystem: 1
@@ -636,7 +638,7 @@ function initializeSchema() {
       canResetCounters: 1,
       canConfigurePlazos: 1,
       canManageSeguimientoExpedientes: 1,
-      allowedModules: JSON.stringify(['dashboard', 'tareas', 'expedientes', 'seguimiento_expedientes', 'sin_oficio', 'elementos', 'informes_tecnicos', 'notificaciones', 'calendario', 'numerario', 'ppi', 'personal', 'membrete', 'catalogos', 'respaldos', 'usuarios', 'roles']),
+      allowedModules: JSON.stringify(['dashboard', 'tareas', 'expedientes', 'seguimiento_expedientes', 'sin_oficio', 'elementos', 'sala_secuestros', 'informes_tecnicos', 'notificaciones', 'calendario', 'numerario', 'ppi', 'personal', 'membrete', 'catalogos', 'respaldos', 'usuarios', 'roles']),
       allDelegacionesAccess: 0,
       canAdminModules: 1,
       isSystem: 1
@@ -652,7 +654,7 @@ function initializeSchema() {
       canResetCounters: 1,
       canConfigurePlazos: 1,
       canManageSeguimientoExpedientes: 1,
-      allowedModules: JSON.stringify(['dashboard', 'tareas', 'expedientes', 'seguimiento_expedientes', 'sin_oficio', 'elementos', 'informes_tecnicos', 'notificaciones', 'calendario', 'numerario', 'ppi', 'personal', 'membrete', 'catalogos', 'respaldos', 'usuarios', 'roles', 'modulos', 'auditoria']),
+      allowedModules: JSON.stringify(['dashboard', 'tareas', 'expedientes', 'seguimiento_expedientes', 'sin_oficio', 'elementos', 'sala_secuestros', 'informes_tecnicos', 'notificaciones', 'calendario', 'numerario', 'ppi', 'personal', 'membrete', 'catalogos', 'respaldos', 'usuarios', 'roles', 'modulos', 'auditoria']),
       allDelegacionesAccess: 1,
       canAdminModules: 1,
       isSystem: 1
@@ -1517,6 +1519,81 @@ function initializeSchema() {
     }
   } catch (err) {
     console.warn('[D.I.F. Migration v10 Encargado Seguimiento Warning]:', err);
+  }
+
+  // One-time idempotent migration v11: add 'sala_secuestros' module to all roles, users & nav_modules
+  try {
+    const v11Done = db.prepare("SELECT valueJson FROM app_settings WHERE key = 'migrated_sala_secuestros_v1'").get();
+    if (!v11Done) {
+      const addSalaModule = (raw: string | null | undefined): string[] => {
+        const parsed = (() => {
+          try { return JSON.parse(raw || '[]'); } catch { return []; }
+        })();
+        const list: string[] = Array.isArray(parsed) ? [...parsed] : [];
+        if (!list.includes('sala_secuestros')) {
+          const elemIdx = list.indexOf('elementos');
+          const insertIdx = elemIdx >= 0 ? elemIdx + 1 : list.length;
+          list.splice(insertIdx, 0, 'sala_secuestros');
+        }
+        return list;
+      };
+
+      const roleRows = db.prepare('SELECT id, allowedModules FROM custom_roles').all() as { id: number; allowedModules: string }[];
+      const updRole = db.prepare('UPDATE custom_roles SET allowedModules = ? WHERE id = ?');
+      for (const r of roleRows) {
+        updRole.run(JSON.stringify(addSalaModule(r.allowedModules)), r.id);
+      }
+
+      const userRows = db.prepare('SELECT id, allowedModules FROM users').all() as { id: number; allowedModules: string }[];
+      const updUser = db.prepare('UPDATE users SET allowedModules = ? WHERE id = ?');
+      for (const u of userRows) {
+        updUser.run(JSON.stringify(addSalaModule(u.allowedModules)), u.id);
+      }
+
+      const navRow = db.prepare("SELECT valueJson FROM app_settings WHERE key = 'nav_modules'").get() as { valueJson: string } | undefined;
+      if (navRow?.valueJson) {
+        try {
+          const navList = JSON.parse(navRow.valueJson);
+          if (Array.isArray(navList) && !navList.some((m: any) => m?.id === 'sala_secuestros')) {
+            const elemIdx = navList.findIndex((m: any) => m?.id === 'elementos');
+            const insertIdx = elemIdx >= 0 ? elemIdx + 1 : navList.length;
+            navList.splice(insertIdx, 0, {
+              id: 'sala_secuestros',
+              label: 'Sala de Secuestros',
+              iconName: 'PackageCheck',
+              order: insertIdx + 1,
+              enabled: true,
+              parentModuleId: null
+            });
+            const normalized = navList.map((m: any, idx: number) => ({ ...m, order: idx + 1 }));
+            db.prepare("UPDATE app_settings SET valueJson = ? WHERE key = 'nav_modules'").run(JSON.stringify(normalized));
+          }
+        } catch {}
+      }
+
+      db.prepare("INSERT INTO app_settings (key, valueJson) VALUES ('migrated_sala_secuestros_v1', ?)")
+        .run(JSON.stringify({ at: new Date().toISOString() }));
+    }
+  } catch (err) {
+    console.warn('[D.I.F. Migration v11 Sala de Secuestros Warning]:', err);
+  }
+
+  // One-time idempotent migration v12: seed default Stands (Stand 1, Stand 2, Stand 3) in dynamic_catalogs
+  try {
+    const v12Done = db.prepare("SELECT valueJson FROM app_settings WHERE key = 'migrated_sala_stands_v1'").get();
+    if (!v12Done) {
+      const existing = db.prepare("SELECT COUNT(*) as cnt FROM dynamic_catalogs WHERE category = 'SalaStand'").get() as { cnt: number };
+      if (!existing || existing.cnt === 0) {
+        const ins = db.prepare("INSERT INTO dynamic_catalogs (category, value, delegacionId) VALUES ('SalaStand', ?, NULL)");
+        for (const standName of ['Stand 1', 'Stand 2', 'Stand 3']) {
+          ins.run(standName);
+        }
+      }
+      db.prepare("INSERT INTO app_settings (key, valueJson) VALUES ('migrated_sala_stands_v1', ?)")
+        .run(JSON.stringify({ at: new Date().toISOString() }));
+    }
+  } catch (err) {
+    console.warn('[D.I.F. Migration v12 Sala Stands Warning]:', err);
   }
 }
 
@@ -4263,13 +4340,13 @@ function setupApiRoutes(app: express.Express) {
         INSERT OR REPLACE INTO elementos_peritados (
           id, expedienteId, expedienteNro, anio, caratula, fechaIngreso, fechaPericia,
           informeTecnicoNro, personalDiligenciamiento, peritoFirmante, operador, elemento, marca, modelo,
-          serie, imei, tareaRealizada, capacidad, color, estadoFisico, colorEstado, precinto, claveAcceso,
+          serie, imei, tareaRealizada, capacidad, color, estadoFisico, colorEstado, precinto, stant, claveAcceso,
           estadoPericia, resultadoDetalle, observaciones, createdAt, updatedAt, delegacionId,
           custodiaEstado, custodiaUsuarioId, custodiaUsuarioNombre, custodiaPendienteParaUserId,
           custodiaPendienteParaNombre, custodiaDesde, custodiaDepositoUbicacion, custodiaDepositoFecha, custodiaUltimoMotivo,
           custodiaDestinoExterno, custodiaNotaOficio, custodiaRecibeNombre, custodiaCargoAceptadoAt, custodiaCargoAceptadoPor
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `);
       const info = stmt.run(
         el.id || null,
@@ -4294,6 +4371,7 @@ function setupApiRoutes(app: express.Express) {
         el.estadoFisico || '',
         el.colorEstado || '',
         el.precinto || '',
+        el.stant || '',
         el.claveAcceso || '',
         el.estadoPericia || 'Pendiente',
         el.resultadoDetalle || '',
@@ -4337,7 +4415,7 @@ function setupApiRoutes(app: express.Express) {
         UPDATE elementos_peritados SET
           expedienteId = ?, expedienteNro = ?, anio = ?, caratula = ?, fechaIngreso = ?, fechaPericia = ?,
           informeTecnicoNro = ?, personalDiligenciamiento = ?, peritoFirmante = ?, operador = ?, elemento = ?, marca = ?, modelo = ?,
-          serie = ?, imei = ?, tareaRealizada = ?, capacidad = ?, color = ?, estadoFisico = ?, colorEstado = ?, precinto = ?, claveAcceso = ?,
+          serie = ?, imei = ?, tareaRealizada = ?, capacidad = ?, color = ?, estadoFisico = ?, colorEstado = ?, precinto = ?, stant = ?, claveAcceso = ?,
           estadoPericia = ?, resultadoDetalle = ?, observaciones = ?, updatedAt = ?, delegacionId = ?
         WHERE id = ?
       `);
@@ -4363,6 +4441,7 @@ function setupApiRoutes(app: express.Express) {
         el.estadoFisico || '',
         el.colorEstado || '',
         el.precinto || '',
+        el.stant || '',
         el.claveAcceso || '',
         el.estadoPericia || 'Pendiente',
         el.resultadoDetalle || '',
@@ -7299,10 +7378,10 @@ function setupApiRoutes(app: express.Express) {
             INSERT OR REPLACE INTO elementos_peritados (
               id, expedienteId, expedienteNro, anio, caratula, fechaIngreso, fechaPericia,
               informeTecnicoNro, personalDiligenciamiento, peritoFirmante, operador, elemento, marca, modelo,
-              serie, imei, tareaRealizada, capacidad, color, estadoFisico, colorEstado, precinto, claveAcceso,
+              serie, imei, tareaRealizada, capacidad, color, estadoFisico, colorEstado, precinto, stant, claveAcceso,
               estadoPericia, resultadoDetalle, observaciones, createdAt, updatedAt, delegacionId
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
           `);
           for (const item of data.elementosPeritados) {
             const t = parseDateToTimeServer(item.fechaPericia || item.fechaIngreso || item.createdAt);
@@ -7330,6 +7409,7 @@ function setupApiRoutes(app: express.Express) {
                 item.estadoFisico || '',
                 item.colorEstado || '',
                 item.precinto || '',
+                item.stant || '',
                 item.claveAcceso || '',
                 item.estadoPericia || 'Pendiente',
                 item.resultadoDetalle || '',

@@ -37,6 +37,7 @@ import { ConfirmDialog } from '../common/ConfirmDialog';
 import { PdfPreviewModal } from '../common/PdfPreviewModal';
 import { TableColumnDef, TableColumnsSelector, useTableColumns } from '../common/TableColumnsSelector';
 import { ConfigurableReportModal, ConfigurableReportField } from '../common/ConfigurableReportModal';
+import { SearchableCatalogSelect } from '../common/SearchableCatalogSelect';
 import {
   useViewModePagination,
   ViewModeToolbar,
@@ -60,6 +61,7 @@ import {
 
 const ELEMENTOS_REPORT_FIELDS: ConfigurableReportField[] = [
   { key: 'expediente', label: 'Expediente / Año', defaultVisible: true },
+  { key: 'stant', label: 'Stand', defaultVisible: true },
   { key: 'informeTecnicoNro', label: 'N° Informe Técnico', defaultVisible: true },
   { key: 'elemento', label: 'Tipo de Elemento', defaultVisible: true },
   { key: 'marca', label: 'Marca', defaultVisible: true },
@@ -83,6 +85,7 @@ const ELEMENTOS_REPORT_FIELDS: ConfigurableReportField[] = [
 
 const ELEMENTOS_COLUMNS: TableColumnDef[] = [
   { key: 'expediente', label: 'Expediente / Inf. Técnico', defaultVisible: true },
+  { key: 'stant', label: 'Stand', defaultVisible: true },
   { key: 'elemento', label: 'Elemento', defaultVisible: true },
   { key: 'marcaModelo', label: 'Marca / Modelo', defaultVisible: true },
   { key: 'identificacion', label: 'Identificación Técnica', defaultVisible: true },
@@ -184,6 +187,7 @@ export const ElementosPeritadosModule: React.FC<ElementosPeritadosModuleProps> =
   const [newMarcaInput, setNewMarcaInput] = useState('');
   const [localAddedMarcas, setLocalAddedMarcas] = useState<string[]>([]);
 
+  const [formStant, setFormStant] = useState('');
   const [formModelo, setFormModelo] = useState('');
   const [formSerie, setFormSerie] = useState('');
   const [formImei, setFormImei] = useState('');
@@ -248,6 +252,14 @@ export const ElementosPeritadosModule: React.FC<ElementosPeritadosModuleProps> =
     return Array.from(new Set(merged));
   }, [catalogs, localAddedTareas, resTarea]);
 
+  const standOptions = useMemo(() => {
+    const fromCat = catalogs.filter((c) => c.category === 'SalaStand').map((c) => String(c.value ?? '').trim()).filter(Boolean);
+    const base = fromCat.length > 0 ? fromCat : ['Stand 1', 'Stand 2', 'Stand 3'];
+    return Array.from(new Set([...base, ...(formStant.trim() ? [formStant.trim()] : [])])).sort((a, b) =>
+      a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' })
+    );
+  }, [catalogs, formStant]);
+
   const peritosFirmantesList = useMemo(
     () => personalList.filter((p) => Boolean(p.esPeritoFirmante)),
     [personalList]
@@ -276,6 +288,7 @@ export const ElementosPeritadosModule: React.FC<ElementosPeritadosModuleProps> =
       if (searchTerm.trim()) {
         const q = searchTerm.toLowerCase().trim();
         const hay = [
+          el.stant,
           el.elemento,
           el.marca,
           el.modelo,
@@ -340,6 +353,7 @@ export const ElementosPeritadosModule: React.FC<ElementosPeritadosModuleProps> =
     if (searchTerm.trim()) {
       const q = searchTerm.toLowerCase().trim();
       const hay = [
+        el.stant,
         el.elemento,
         el.marca,
         el.modelo,
@@ -454,6 +468,7 @@ export const ElementosPeritadosModule: React.FC<ElementosPeritadosModuleProps> =
     setFormExpedienteId(firstExp?.id ? String(firstExp.id) : '');
     setFormElemento(tiposOptions[0] || 'Celular');
     setFormMarca(marcasOptions[0] || 'Samsung');
+    setFormStant('');
     setFormModelo('');
     setFormSerie('');
     setFormImei('');
@@ -477,6 +492,7 @@ export const ElementosPeritadosModule: React.FC<ElementosPeritadosModuleProps> =
     setFormExpedienteId(el.expedienteId ? String(el.expedienteId) : '');
     setFormElemento(el.elemento || 'Celular');
     setFormMarca(el.marca || 'Samsung');
+    setFormStant(el.stant || '');
     setFormModelo(el.modelo || '');
     setFormSerie(el.serie || '');
     setFormImei(el.imei || '');
@@ -590,6 +606,7 @@ export const ElementosPeritadosModule: React.FC<ElementosPeritadosModuleProps> =
           preservedResultMeta?.personalDiligenciamiento || meta?.custom.personalDiligenciamiento || meta?.exp.personalAsignado || '',
         peritoFirmante: preservedResultMeta?.peritoFirmante || '',
         operador: preservedResultMeta?.operador || '',
+        stant: formStant.trim(),
         elemento: resolvedElemento,
         marca: resolvedMarca,
         modelo: activeProfile.showModelo ? formModelo.trim() : '',
@@ -712,6 +729,7 @@ export const ElementosPeritadosModule: React.FC<ElementosPeritadosModuleProps> =
           : el.custodiaUsuarioNombre || '-';
       return {
         expediente: `${el.expedienteNro || '-'}/${el.anio || '-'}`,
+        stant: el.stant || '-',
         informeTecnicoNro: el.informeTecnicoNro || '-',
         elemento: el.elemento || '-',
         marca: el.marca || '-',
@@ -1408,6 +1426,18 @@ export const ElementosPeritadosModule: React.FC<ElementosPeritadosModuleProps> =
                             )}
                           </td>
                         );
+                      case 'stant':
+                        return (
+                          <td key={colKey} className={cellPad}>
+                            {el.stant ? (
+                              <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-indigo-100 dark:bg-indigo-950/70 text-indigo-800 dark:text-indigo-200 border border-indigo-300 dark:border-indigo-700 font-mono font-bold text-[11px] whitespace-nowrap">
+                                Stant {el.stant}
+                              </span>
+                            ) : (
+                              <span className="text-[10px] text-slate-400">Sin Stant</span>
+                            )}
+                          </td>
+                        );
                       case 'elemento':
                         return (
                           <td key={colKey} className={cellPad}>
@@ -1632,24 +1662,38 @@ export const ElementosPeritadosModule: React.FC<ElementosPeritadosModuleProps> =
             </div>
 
             <form noValidate onSubmit={handleSave} className="flex-1 overflow-y-auto p-6 space-y-4">
-              {/* Expediente selector */}
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  Expediente Vinculado <span className="text-rose-500 font-bold">*</span>
-                </label>
-                <select
-                  value={formExpedienteId}
-                  onChange={(e) => handleSelectExpediente(e.target.value)}
-                  required
-                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
-                >
-                  <option value="">Seleccione un Expediente...</option>
-                  {expedientes.map((exp) => (
-                    <option key={exp.id} value={String(exp.id)}>
-                      Expte. N° {exp.nroExpediente}/{exp.anio} — {(exp.caratula || '').slice(0, 70)}
-                    </option>
-                  ))}
-                </select>
+              {/* Expediente selector + Stant N° */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    Expediente Vinculado <span className="text-rose-500 font-bold">*</span>
+                  </label>
+                  <SearchableCatalogSelect
+                    value={formExpedienteId}
+                    onChange={handleSelectExpediente}
+                    options={expedientes.map((exp) => ({
+                      value: String(exp.id),
+                      label: `Expte. N° ${exp.nroExpediente}/${exp.anio} — ${(exp.caratula || '').slice(0, 70)}`,
+                      hint: exp.dependencia || ''
+                    }))}
+                    placeholder="Buscar y seleccionar Expediente..."
+                    searchPlaceholder="Escriba N° de expediente, año o carátula..."
+                    allowClear={false}
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    Stand (Sala de Secuestros)
+                  </label>
+                  <SearchableCatalogSelect
+                    value={formStant}
+                    onChange={setFormStant}
+                    options={standOptions}
+                    placeholder="Seleccionar Stand..."
+                    searchPlaceholder="Buscar Stand..."
+                    allowClear={true}
+                  />
+                </div>
               </div>
 
               {/* Elemento + Marca */}
@@ -1671,24 +1715,21 @@ export const ElementosPeritadosModule: React.FC<ElementosPeritadosModuleProps> =
                       <span>{showAddTipo ? 'Cerrar' : 'Agregar otro'}</span>
                     </button>
                   </div>
-                  <select
+                  <SearchableCatalogSelect
                     value={formElemento}
-                    onChange={(e) => {
-                      if (e.target.value === '__ADD_NEW__') {
-                        setShowAddTipo(true);
-                      } else {
-                        setShowAddTipo(false);
-                        setFormElemento(e.target.value);
-                      }
+                    onChange={(val) => {
+                      setShowAddTipo(false);
+                      setFormElemento(val);
                     }}
-                    required
-                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
-                  >
-                    {tiposOptions.map((t) => (
-                      <option key={t} value={t}>{t}</option>
-                    ))}
-                    <option value="__ADD_NEW__">+ Agregar otro elemento...</option>
-                  </select>
+                    options={tiposOptions}
+                    placeholder="Buscar tipo de elemento..."
+                    searchPlaceholder="Escriba ej. Celular, Notebook..."
+                    addNewLabel="Agregar otro elemento"
+                    onRequestAddNew={(typed) => {
+                      setShowAddTipo(true);
+                      setNewTipoInput(typed || '');
+                    }}
+                  />
                   {showAddTipo && (
                     <div className="mt-2 flex items-center gap-2">
                       <input
@@ -1733,24 +1774,21 @@ export const ElementosPeritadosModule: React.FC<ElementosPeritadosModuleProps> =
                       <span>{showAddMarca ? 'Cerrar' : 'Agregar otra'}</span>
                     </button>
                   </div>
-                  <select
+                  <SearchableCatalogSelect
                     value={formMarca}
-                    onChange={(e) => {
-                      if (e.target.value === '__ADD_NEW__') {
-                        setShowAddMarca(true);
-                      } else {
-                        setShowAddMarca(false);
-                        setFormMarca(e.target.value);
-                      }
+                    onChange={(val) => {
+                      setShowAddMarca(false);
+                      setFormMarca(val);
                     }}
-                    required
-                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
-                  >
-                    {marcasOptions.map((m) => (
-                      <option key={m} value={m}>{m}</option>
-                    ))}
-                    <option value="__ADD_NEW__">+ Agregar otra marca...</option>
-                  </select>
+                    options={marcasOptions}
+                    placeholder="Buscar marca..."
+                    searchPlaceholder="Escriba ej. Samsung, Apple..."
+                    addNewLabel="Agregar otra marca"
+                    onRequestAddNew={(typed) => {
+                      setShowAddMarca(true);
+                      setNewMarcaInput(typed || '');
+                    }}
+                  />
                   {showAddMarca && (
                     <div className="mt-2 flex items-center gap-2">
                       <input
@@ -2113,24 +2151,21 @@ export const ElementosPeritadosModule: React.FC<ElementosPeritadosModuleProps> =
                     <span>{showAddResTarea ? 'Cerrar' : 'Agregar otra'}</span>
                   </button>
                 </div>
-                <select
+                <SearchableCatalogSelect
                   value={resTarea}
-                  onChange={(e) => {
-                    if (e.target.value === '__ADD_NEW__') {
-                      setShowAddResTarea(true);
-                    } else {
-                      setShowAddResTarea(false);
-                      setResTarea(e.target.value);
-                    }
+                  onChange={(val) => {
+                    setShowAddResTarea(false);
+                    setResTarea(val);
                   }}
-                  required
-                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
-                >
-                  {tareasOptions.map((t) => (
-                    <option key={t} value={t}>{t}</option>
-                  ))}
-                  <option value="__ADD_NEW__">+ Agregar otra tarea pericial...</option>
-                </select>
+                  options={tareasOptions}
+                  placeholder="Buscar tarea pericial..."
+                  searchPlaceholder="Escriba para buscar en catálogo..."
+                  addNewLabel="Agregar otra tarea pericial"
+                  onRequestAddNew={(typed) => {
+                    setShowAddResTarea(true);
+                    setNewResTareaInput(typed || '');
+                  }}
+                />
                 {showAddResTarea && (
                   <div className="mt-2 flex items-center gap-2">
                     <input

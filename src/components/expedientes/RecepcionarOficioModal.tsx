@@ -14,6 +14,7 @@ import {
 } from '../../types/sgp';
 import { sgpManager } from '../../db/dexieDb';
 import { addDaysToDdmmyyyy, getNextExpedienteNumericNumber } from '../../utils/deadlineHelper';
+import { SearchableCatalogSelect } from '../common/SearchableCatalogSelect';
 
 interface RecepcionarOficioModalProps {
   isOpen: boolean;
@@ -645,24 +646,16 @@ export const RecepcionarOficioModal: React.FC<RecepcionarOficioModalProps> = ({
                   <span className="ml-1.5 text-[10px] font-bold text-amber-600 dark:text-amber-400">(Faltante)</span>
                 )}
               </label>
-              <select
+              <SearchableCatalogSelect
                 value={juzgado}
-                onChange={(e) => setJuzgado(e.target.value)}
+                onChange={(val) => setJuzgado(val)}
+                options={juzgados}
+                placeholder="Seleccione Juzgado Interviniente..."
+                searchPlaceholder="Buscar juzgado / fiscalía..."
+                emptyText="No se encontró ese juzgado"
                 required
-                className={`w-full px-3 py-2 text-xs rounded-lg border bg-white dark:bg-slate-800 text-slate-900 dark:text-white ${
-                  !juzgado.trim()
-                    ? 'border-amber-500 ring-1 ring-amber-400/50'
-                    : 'border-slate-300 dark:border-slate-700'
-                }`}
-              >
-                <option value="">Seleccione Juzgado Interviniente...</option>
-                {juzgados.map((j, i) => (
-                  <option key={i} value={j}>{j}</option>
-                ))}
-                {juzgado && !juzgados.includes(juzgado) && (
-                  <option value={juzgado}>{juzgado}</option>
-                )}
-              </select>
+                highlightError={!juzgado.trim()}
+              />
             </div>
 
             <div className="space-y-1.5">
@@ -686,31 +679,25 @@ export const RecepcionarOficioModal: React.FC<RecepcionarOficioModalProps> = ({
                   <span>{showAddDependencia ? 'Cerrar' : 'Agregar otra'}</span>
                 </button>
               </div>
-              <select
+              <SearchableCatalogSelect
                 value={dependencia}
-                onChange={(e) => {
-                  if (e.target.value === '__ADD_NEW__') {
-                    setShowAddDependencia(true);
-                    setNewDependenciaInput('');
-                    setDependenciaAddError(null);
-                  } else {
-                    setShowAddDependencia(false);
-                    setDependencia(e.target.value);
-                  }
+                onChange={(val) => {
+                  setShowAddDependencia(false);
+                  setDependencia(val);
                 }}
+                options={dependencias}
+                placeholder="Seleccione Dependencia..."
+                searchPlaceholder="Buscar dependencia o comisaría..."
+                emptyText="No se encontró esa dependencia"
                 required
-                className={`w-full px-3 py-2 text-xs rounded-lg border bg-white dark:bg-slate-800 text-slate-900 dark:text-white ${
-                  !dependencia.trim()
-                    ? 'border-amber-500 ring-1 ring-amber-400/50'
-                    : 'border-slate-300 dark:border-slate-700'
-                }`}
-              >
-                <option value="">Seleccione Dependencia...</option>
-                {dependencias.map((d, i) => (
-                  <option key={i} value={d}>{d}</option>
-                ))}
-                <option value="__ADD_NEW__">+ Agregar nueva Dependencia...</option>
-              </select>
+                highlightError={!dependencia.trim()}
+                addNewLabel="Agregar nueva Dependencia"
+                onRequestAddNew={(typed) => {
+                  setShowAddDependencia(true);
+                  setNewDependenciaInput(typed || '');
+                  setDependenciaAddError(null);
+                }}
+              />
               {showAddDependencia && (
                 <div className="space-y-1.5 p-2 rounded-lg bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-900/60">
                   <div className="flex items-center gap-1.5">

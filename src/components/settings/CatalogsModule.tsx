@@ -41,6 +41,7 @@ const REQUIRED_CATEGORIES: { id: string; label: string }[] = [
   { id: 'ElementoTipo', label: 'Tipos de Elemento' },
   { id: 'MarcaElemento', label: 'Marcas de Elemento' },
   { id: 'TareaPericial', label: 'Tareas Periciales de Elementos' },
+  { id: 'SalaStand', label: 'Stands (Sala de Secuestros)' },
   { id: 'Tarea Realizada', label: 'Tareas Realizadas de Expedientes' }
 ];
 

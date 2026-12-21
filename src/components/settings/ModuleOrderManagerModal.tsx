@@ -36,7 +36,8 @@ import {
   AlertTriangle,
   FileCheck2,
   Bell,
-  Route
+  Route,
+  PackageCheck
 } from 'lucide-react';
 import { NavModuleItem } from '../../types/sgp';
 
@@ -49,18 +50,19 @@ export const DEFAULT_NAV_MODULES: NavModuleItem[] = [
   { id: 'seguimiento_expedientes', label: 'Seguimiento de Expedientes', iconName: 'Route', order: 4, enabled: true, parentModuleId: null },
   { id: 'sin_oficio', label: 'Causas sin Oficio', iconName: 'AlertTriangle', order: 5, enabled: true, parentModuleId: null },
   { id: 'elementos', label: 'Elementos Peritados', iconName: 'Cpu', order: 6, enabled: true, parentModuleId: null },
-  { id: 'informes_tecnicos', label: 'Informes Técnicos', iconName: 'FileCheck2', order: 7, enabled: true, parentModuleId: null },
-  { id: 'notificaciones', label: 'Notificaciones y Avisos', iconName: 'Bell', order: 8, enabled: true, parentModuleId: null },
-  { id: 'calendario', label: 'Calendario', iconName: 'Calendar', order: 9, enabled: true, parentModuleId: null },
-  { id: 'ppi', label: 'Causas PPI (Policial)', iconName: 'ShieldAlert', order: 10, enabled: true, parentModuleId: 'expedientes' },
-  { id: 'numerario', label: 'Numerario & Folios', iconName: 'Hash', order: 11, enabled: true, parentModuleId: null },
-  { id: 'personal', label: 'Personal & Legajos', iconName: 'Users', order: 12, enabled: true, parentModuleId: null },
-  { id: 'membrete', label: 'Membrete Oficial', iconName: 'Shield', order: 13, enabled: true, parentModuleId: null },
-  { id: 'catalogos', label: 'Configuración & Catálogos', iconName: 'Settings', order: 14, enabled: true, parentModuleId: null },
-  { id: 'respaldos', label: 'Respaldos & Depuración por Período', iconName: 'Archive', order: 15, enabled: true, parentModuleId: null },
-  { id: 'usuarios', label: 'Gestión de Usuarios', iconName: 'Users', order: 16, enabled: true, parentModuleId: null },
-  { id: 'roles', label: 'Roles', iconName: 'Shield', order: 17, enabled: true, parentModuleId: 'usuarios' },
-  { id: 'auditoria', label: 'Auditoría y Trazabilidad', iconName: 'History', order: 18, enabled: true, parentModuleId: null }
+  { id: 'sala_secuestros', label: 'Sala de Secuestros', iconName: 'PackageCheck', order: 7, enabled: true, parentModuleId: null },
+  { id: 'informes_tecnicos', label: 'Informes Técnicos', iconName: 'FileCheck2', order: 8, enabled: true, parentModuleId: null },
+  { id: 'notificaciones', label: 'Notificaciones y Avisos', iconName: 'Bell', order: 9, enabled: true, parentModuleId: null },
+  { id: 'calendario', label: 'Calendario', iconName: 'Calendar', order: 10, enabled: true, parentModuleId: null },
+  { id: 'ppi', label: 'Causas PPI (Policial)', iconName: 'ShieldAlert', order: 11, enabled: true, parentModuleId: 'expedientes' },
+  { id: 'numerario', label: 'Numerario & Folios', iconName: 'Hash', order: 12, enabled: true, parentModuleId: null },
+  { id: 'personal', label: 'Personal & Legajos', iconName: 'Users', order: 13, enabled: true, parentModuleId: null },
+  { id: 'membrete', label: 'Membrete Oficial', iconName: 'Shield', order: 14, enabled: true, parentModuleId: null },
+  { id: 'catalogos', label: 'Configuración & Catálogos', iconName: 'Settings', order: 15, enabled: true, parentModuleId: null },
+  { id: 'respaldos', label: 'Respaldos & Depuración por Período', iconName: 'Archive', order: 16, enabled: true, parentModuleId: null },
+  { id: 'usuarios', label: 'Gestión de Usuarios', iconName: 'Users', order: 17, enabled: true, parentModuleId: null },
+  { id: 'roles', label: 'Roles', iconName: 'Shield', order: 18, enabled: true, parentModuleId: 'usuarios' },
+  { id: 'auditoria', label: 'Auditoría y Trazabilidad', iconName: 'History', order: 19, enabled: true, parentModuleId: null }
 ];
 
 const MODULE_ICON_MAP: Record<string, React.FC<{ className?: string }>> = {
@@ -70,6 +72,7 @@ const MODULE_ICON_MAP: Record<string, React.FC<{ className?: string }>> = {
   seguimiento_expedientes: Route,
   sin_oficio: AlertTriangle,
   elementos: Cpu,
+  sala_secuestros: PackageCheck,
   informes_tecnicos: FileCheck2,
   notificaciones: Bell,
   calendario: Calendar,
@@ -82,6 +85,7 @@ const MODULE_ICON_MAP: Record<string, React.FC<{ className?: string }>> = {
   usuarios: Users,
   roles: Shield,
   auditoria: History,
+  PackageCheck: PackageCheck,
   Route: Route,
   Bell: Bell,
   FileCheck2: FileCheck2,
@@ -120,6 +124,7 @@ const MODULE_COLOR_MAP: Record<string, { bg: string; text: string; ring: string 
   seguimiento_expedientes: { bg: 'bg-blue-600/15', text: 'text-blue-600 dark:text-blue-400', ring: 'ring-blue-500/20' },
   sin_oficio: { bg: 'bg-amber-600/15', text: 'text-amber-600 dark:text-amber-400', ring: 'ring-amber-500/20' },
   elementos: { bg: 'bg-cyan-600/15', text: 'text-cyan-600 dark:text-cyan-400', ring: 'ring-cyan-500/20' },
+  sala_secuestros: { bg: 'bg-indigo-600/15', text: 'text-indigo-600 dark:text-indigo-400', ring: 'ring-indigo-500/20' },
   informes_tecnicos: { bg: 'bg-emerald-600/15', text: 'text-emerald-600 dark:text-emerald-400', ring: 'ring-emerald-500/20' },
   notificaciones: { bg: 'bg-indigo-600/15', text: 'text-indigo-600 dark:text-indigo-400', ring: 'ring-indigo-500/20' },
   calendario: { bg: 'bg-amber-600/15', text: 'text-amber-600 dark:text-amber-400', ring: 'ring-amber-500/20' },
@@ -169,9 +174,14 @@ export const ensureBuiltInModules = (source: NavModuleItem[]): NavModuleItem[] =
     const targetIdx = sinIdx >= 0 ? sinIdx + 1 : (expIdx >= 0 ? expIdx + 1 : 4);
     base.splice(targetIdx, 0, { id: 'elementos', label: 'Elementos Peritados', iconName: 'Cpu', order: 5, enabled: true, parentModuleId: null });
   }
-  if (!base.some((m) => m.id === 'informes_tecnicos')) {
+  if (!base.some((m) => m.id === 'sala_secuestros')) {
     const elemIdx = base.findIndex((m) => m.id === 'elementos');
-    base.splice(elemIdx >= 0 ? elemIdx + 1 : 5, 0, { id: 'informes_tecnicos', label: 'Informes Técnicos', iconName: 'FileCheck2', order: 6, enabled: true, parentModuleId: null });
+    base.splice(elemIdx >= 0 ? elemIdx + 1 : 6, 0, { id: 'sala_secuestros', label: 'Sala de Secuestros', iconName: 'PackageCheck', order: 7, enabled: true, parentModuleId: null });
+  }
+  if (!base.some((m) => m.id === 'informes_tecnicos')) {
+    const salaIdx = base.findIndex((m) => m.id === 'sala_secuestros');
+    const elemIdx = base.findIndex((m) => m.id === 'elementos');
+    base.splice(salaIdx >= 0 ? salaIdx + 1 : (elemIdx >= 0 ? elemIdx + 1 : 6), 0, { id: 'informes_tecnicos', label: 'Informes Técnicos', iconName: 'FileCheck2', order: 8, enabled: true, parentModuleId: null });
   }
   if (!base.some((m) => m.id === 'notificaciones')) {
     const infIdx = base.findIndex((m) => m.id === 'informes_tecnicos');

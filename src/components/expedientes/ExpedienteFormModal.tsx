@@ -25,6 +25,7 @@ import {
   isImageDataUri,
   extractAttachmentExtension
 } from '../common/AttachmentZoomModal';
+import { SearchableCatalogSelect } from '../common/SearchableCatalogSelect';
 
 import {
   addDaysToDdmmyyyy,
@@ -1082,27 +1083,25 @@ export const ExpedienteFormModal: React.FC<ExpedienteFormModalProps> = ({
                         <span>{showAddDependencia ? 'Cerrar' : 'Agregar otra'}</span>
                       </button>
                     </div>
-                    <select
-                      required
+                    <SearchableCatalogSelect
                       value={dependenciaSolicitante}
-                      onChange={(e) => {
-                        if (e.target.value === '__ADD_NEW__') {
-                          setShowAddDependencia(true);
-                          setNewDependenciaInput('');
-                          setDependenciaAddError(null);
-                        } else {
-                          setShowAddDependencia(false);
-                          setDependenciaSolicitante(e.target.value);
-                        }
+                      onChange={(val) => {
+                        setShowAddDependencia(false);
+                        setDependenciaSolicitante(val);
                       }}
-                      className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:outline-none"
-                    >
-                      <option value="">Seleccionar Dependencia...</option>
-                      {dependencias.map((d, i) => (
-                        <option key={i} value={d}>{d}</option>
-                      ))}
-                      <option value="__ADD_NEW__">+ Agregar nueva Dependencia...</option>
-                    </select>
+                      options={dependencias}
+                      placeholder="Seleccionar Dependencia..."
+                      searchPlaceholder="Buscar dependencia o comisaría..."
+                      emptyText="No se encontró esa dependencia"
+                      required
+                      buttonClassName="text-sm"
+                      addNewLabel="Agregar nueva Dependencia"
+                      onRequestAddNew={(typed) => {
+                        setShowAddDependencia(true);
+                        setNewDependenciaInput(typed || '');
+                        setDependenciaAddError(null);
+                      }}
+                    />
                     {showAddDependencia && (
                       <div className="space-y-1.5 p-2 rounded-lg bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-900/60">
                         <div className="flex items-center gap-1.5">
@@ -1330,16 +1329,21 @@ export const ExpedienteFormModal: React.FC<ExpedienteFormModalProps> = ({
                       <span>{showAddOficio ? 'Cerrar' : 'Agregar otro'}</span>
                     </button>
                   </div>
-                  <select
+                  <SearchableCatalogSelect
                     value={tipoOficio}
-                    onChange={(e) => handleTipoOficioChange(e.target.value)}
-                    className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
-                  >
-                    {oficios.map((o, i) => (
-                      <option key={i} value={o}>{o}</option>
-                    ))}
-                    <option value="__ADD_NEW__">+ Agregar otro tipo de oficio...</option>
-                  </select>
+                    onChange={(val) => handleTipoOficioChange(val)}
+                    options={oficios}
+                    placeholder="Seleccionar Tipo de Oficio..."
+                    searchPlaceholder="Buscar tipo de oficio..."
+                    emptyText="No se encontró ese tipo de oficio"
+                    allowClear={false}
+                    buttonClassName="text-sm"
+                    addNewLabel="Agregar otro tipo de oficio"
+                    onRequestAddNew={(typed) => {
+                      setShowAddOficio(true);
+                      setNewOficioInput(typed || '');
+                    }}
+                  />
                 </div>
 
                 <div className="grid grid-cols-2 gap-2">
@@ -1445,34 +1449,34 @@ export const ExpedienteFormModal: React.FC<ExpedienteFormModalProps> = ({
                       </button>
                     )}
                   </div>
-                  <select
+                  <SearchableCatalogSelect
                     disabled={!isFaltaOficio && !hasDependencia}
                     required={isFaltaOficio}
                     value={dependenciaSolicitante}
-                    onChange={(e) => {
-                      if (e.target.value === '__ADD_NEW__') {
-                        setShowAddDependencia(true);
-                        setNewDependenciaInput('');
-                        setDependenciaAddError(null);
-                      } else {
-                        setShowAddDependencia(false);
-                        setDependenciaSolicitante(e.target.value);
-                      }
+                    onChange={(val) => {
+                      setShowAddDependencia(false);
+                      setDependenciaSolicitante(val);
                     }}
-                    className="w-full px-3 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    <option value="">
-                      {isFaltaOficio || hasDependencia
+                    options={dependencias}
+                    placeholder={
+                      isFaltaOficio || hasDependencia
                         ? 'Seleccionar Dependencia / Comisaría...'
-                        : 'Marque el check para habilitar'}
-                    </option>
-                    {dependencias.map((d, i) => (
-                      <option key={i} value={d}>{d}</option>
-                    ))}
-                    {(isFaltaOficio || hasDependencia) && (
-                      <option value="__ADD_NEW__">+ Agregar nueva Dependencia...</option>
-                    )}
-                  </select>
+                        : 'Marque el check para habilitar'
+                    }
+                    searchPlaceholder="Buscar dependencia o comisaría..."
+                    emptyText="No se encontró esa dependencia"
+                    buttonClassName="text-xs py-1.5"
+                    addNewLabel="Agregar nueva Dependencia"
+                    onRequestAddNew={
+                      isFaltaOficio || hasDependencia
+                        ? (typed) => {
+                            setShowAddDependencia(true);
+                            setNewDependenciaInput(typed || '');
+                            setDependenciaAddError(null);
+                          }
+                        : undefined
+                    }
+                  />
                   {showAddDependencia && (isFaltaOficio || hasDependencia) && (
                     <div className="space-y-1.5 pt-1">
                       <div className="flex items-center gap-1.5">
@@ -1522,23 +1526,20 @@ export const ExpedienteFormModal: React.FC<ExpedienteFormModalProps> = ({
                       </span>
                     )}
                   </label>
-                  <select
+                  <SearchableCatalogSelect
                     value={juzgado}
-                    onChange={(e) => setJuzgado(e.target.value)}
-                    className={`w-full px-3 py-2 text-sm rounded-lg border bg-white dark:bg-slate-800 text-slate-900 dark:text-white ${
-                      wasOriginallyFaltaOficio && !isFaltaOficio && (!String(juzgado ?? '').trim() || juzgado.toLowerCase().includes('a determinar por oficio'))
-                        ? 'border-amber-500 ring-1 ring-amber-400/50'
-                        : 'border-slate-300 dark:border-slate-700'
-                    }`}
-                  >
-                    <option value="">{isFaltaOficio ? 'A determinar por oficio...' : 'Seleccione Juzgado Interviniente...'}</option>
-                    {juzgados.map((j, i) => (
-                      <option key={i} value={j}>{j}</option>
-                    ))}
-                    {juzgado && !juzgados.includes(juzgado) && (
-                      <option value={juzgado}>{juzgado}</option>
-                    )}
-                  </select>
+                    onChange={(val) => setJuzgado(val)}
+                    options={juzgados}
+                    placeholder={isFaltaOficio ? 'A determinar por oficio...' : 'Seleccione Juzgado Interviniente...'}
+                    searchPlaceholder="Buscar juzgado / fiscalía..."
+                    emptyText="No se encontró ese juzgado"
+                    buttonClassName="text-sm"
+                    highlightError={
+                      wasOriginallyFaltaOficio &&
+                      !isFaltaOficio &&
+                      (!String(juzgado ?? '').trim() || juzgado.toLowerCase().includes('a determinar por oficio'))
+                    }
+                  />
                 </div>
               </div>
 

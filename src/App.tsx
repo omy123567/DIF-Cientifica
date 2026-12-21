@@ -5,6 +5,7 @@ import { ExecutiveDashboard } from './components/dashboard/ExecutiveDashboard';
 import { ExpedientesModule } from './components/expedientes/ExpedientesModule';
 import { ExpedienteFormModal } from './components/expedientes/ExpedienteFormModal';
 import { ElementosPeritadosModule } from './components/elementos/ElementosPeritadosModule';
+import { SalaSecuestrosModule } from './components/secuestros/SalaSecuestrosModule';
 import { CalendarioModule } from './components/calendario/CalendarioModule';
 import { PersonalModule } from './components/personal/PersonalModule';
 import { PpiModule } from './components/ppi/PpiModule';
@@ -535,6 +536,7 @@ export default function App() {
     seguimiento_expedientes: 0,
     sin_oficio: sinOficioCount,
     elementos: pendingElementosCount,
+    sala_secuestros: 0,
     informes_tecnicos: pendingInformesCount,
     notificaciones: unreadNotificationsCount,
     numerario: 0,
@@ -685,6 +687,19 @@ export default function App() {
             />
           )}
 
+          {currentModule === 'sala_secuestros' && (
+            <SalaSecuestrosModule
+              elementos={filteredData.elementosPeritados || []}
+              expedientes={filteredData.expedientes}
+              catalogs={filteredData.dynamicCatalogs}
+              institutionalConfig={institutionalConfig}
+              currentUser={currentUser}
+              delegacionId={activeDelegacionId}
+              onRefresh={refreshData}
+              onNavigate={(mod) => setCurrentModule(mod)}
+            />
+          )}
+
           {currentModule === 'informes_tecnicos' && (
             <InformesTecnicosModule
               expedientes={filteredData.expedientes}
@@ -800,6 +815,7 @@ export default function App() {
             'seguimiento_expedientes',
             'sin_oficio',
             'elementos',
+            'sala_secuestros',
             'informes_tecnicos',
             'notificaciones',
             'calendario',

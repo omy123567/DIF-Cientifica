@@ -25,7 +25,8 @@ import {
   AlertTriangle,
   FileCheck2,
   Bell,
-  Route
+  Route,
+  PackageCheck
 } from 'lucide-react';
 import { InstitutionalConfig, SisPolUser, SisPolDelegacion, NavModuleItem } from '../../types/sgp';
 import { DEFAULT_NAV_MODULES, ensureBuiltInModules } from '../settings/ModuleOrderManagerModal';
@@ -47,6 +48,7 @@ interface SidebarProps {
     seguimiento_expedientes?: number;
     sin_oficio?: number;
     elementos?: number;
+    sala_secuestros?: number;
     informes_tecnicos?: number;
     notificaciones?: number;
     tareas?: number;
@@ -63,6 +65,7 @@ const ICON_MAP: Record<string, React.FC<{ className?: string }>> = {
   seguimiento_expedientes: Route,
   sin_oficio: AlertTriangle,
   elementos: Cpu,
+  sala_secuestros: PackageCheck,
   informes_tecnicos: FileCheck2,
   notificaciones: Bell,
   calendario: Calendar,
@@ -151,6 +154,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
         break;
       case 'elementos':
         val = counts.elementos;
+        break;
+      case 'sala_secuestros':
+        val = counts.sala_secuestros;
         break;
       case 'informes_tecnicos':
         val = counts.informes_tecnicos;

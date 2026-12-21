@@ -56,6 +56,7 @@ const AVAILABLE_MODULES = [
   { id: 'seguimiento_expedientes', label: 'Seguimiento de Expedientes', category: 'Judicial', superuserOnly: false },
   { id: 'sin_oficio', label: 'Causas sin Oficio', category: 'Judicial', superuserOnly: false },
   { id: 'elementos', label: 'Elementos Peritados', category: 'Pericial', superuserOnly: false },
+  { id: 'sala_secuestros', label: 'Sala de Secuestros', category: 'Pericial', superuserOnly: false },
   { id: 'informes_tecnicos', label: 'Informes Técnicos', category: 'Pericial', superuserOnly: false },
   { id: 'notificaciones', label: 'Notificaciones y Avisos', category: 'General', superuserOnly: false },
   { id: 'calendario', label: 'Calendario (Pericias y Retiros)', category: 'Pericial', superuserOnly: false },
@@ -468,7 +469,7 @@ export const UsersManagementModule: React.FC<UsersManagementModuleProps> = ({
       setCanManageUser2FA(false);
       setCanConfigurePlazos(false);
       setCanManageSeguimientoExpedientes(true);
-      setAllowedModules(['dashboard', 'expedientes', 'seguimiento_expedientes', 'sin_oficio', 'elementos', 'informes_tecnicos', 'notificaciones', 'calendario', 'numerario', 'ppi']);
+      setAllowedModules(['dashboard', 'expedientes', 'seguimiento_expedientes', 'sin_oficio', 'elementos', 'sala_secuestros', 'informes_tecnicos', 'notificaciones', 'calendario', 'numerario', 'ppi']);
       setCanAdminModules(false);
     } else if (newRoleName === 'Solo Lectura') {
       setReadOnly(true);
@@ -481,7 +482,7 @@ export const UsersManagementModule: React.FC<UsersManagementModuleProps> = ({
       setCanManageUser2FA(false);
       setCanConfigurePlazos(false);
       setCanManageSeguimientoExpedientes(false);
-      setAllowedModules(['dashboard', 'expedientes', 'seguimiento_expedientes', 'sin_oficio', 'elementos', 'informes_tecnicos', 'notificaciones', 'calendario', 'numerario', 'ppi', 'personal']);
+      setAllowedModules(['dashboard', 'expedientes', 'seguimiento_expedientes', 'sin_oficio', 'elementos', 'sala_secuestros', 'informes_tecnicos', 'notificaciones', 'calendario', 'numerario', 'ppi', 'personal']);
       setCanAdminModules(false);
     } else if (newRoleName === 'Cargador de Datos') {
       setReadOnly(false);
@@ -494,7 +495,7 @@ export const UsersManagementModule: React.FC<UsersManagementModuleProps> = ({
       setCanManageUser2FA(false);
       setCanConfigurePlazos(false);
       setCanManageSeguimientoExpedientes(false);
-      setAllowedModules(['dashboard', 'expedientes', 'seguimiento_expedientes', 'sin_oficio', 'elementos', 'informes_tecnicos', 'notificaciones', 'calendario', 'numerario', 'ppi', 'personal']);
+      setAllowedModules(['dashboard', 'expedientes', 'seguimiento_expedientes', 'sin_oficio', 'elementos', 'sala_secuestros', 'informes_tecnicos', 'notificaciones', 'calendario', 'numerario', 'ppi', 'personal']);
       setCanAdminModules(false);
     } else if (newRoleName === 'Auditor') {
       setReadOnly(true);
@@ -507,7 +508,7 @@ export const UsersManagementModule: React.FC<UsersManagementModuleProps> = ({
       setCanManageUser2FA(false);
       setCanConfigurePlazos(false);
       setCanManageSeguimientoExpedientes(false);
-      setAllowedModules(['dashboard', 'tareas', 'expedientes', 'seguimiento_expedientes', 'sin_oficio', 'elementos', 'informes_tecnicos', 'notificaciones', 'calendario', 'numerario', 'ppi', 'personal']);
+      setAllowedModules(['dashboard', 'tareas', 'expedientes', 'seguimiento_expedientes', 'sin_oficio', 'elementos', 'sala_secuestros', 'informes_tecnicos', 'notificaciones', 'calendario', 'numerario', 'ppi', 'personal']);
       setCanAdminModules(false);
     } else if (newRoleName === 'Jefe de Turno') {
       setReadOnly(false);
@@ -520,7 +521,7 @@ export const UsersManagementModule: React.FC<UsersManagementModuleProps> = ({
       setCanManageUser2FA(false);
       setCanConfigurePlazos(false);
       setCanManageSeguimientoExpedientes(false);
-      setAllowedModules(['dashboard', 'expedientes', 'seguimiento_expedientes', 'sin_oficio', 'elementos', 'informes_tecnicos', 'notificaciones', 'calendario', 'numerario', 'ppi', 'personal']);
+      setAllowedModules(['dashboard', 'expedientes', 'seguimiento_expedientes', 'sin_oficio', 'elementos', 'sala_secuestros', 'informes_tecnicos', 'notificaciones', 'calendario', 'numerario', 'ppi', 'personal']);
       setCanAdminModules(false);
     } else {
       setReadOnly(false);
@@ -533,7 +534,7 @@ export const UsersManagementModule: React.FC<UsersManagementModuleProps> = ({
       setCanManageUser2FA(false);
       setCanConfigurePlazos(false);
       setCanManageSeguimientoExpedientes(false);
-      setAllowedModules(['dashboard', 'expedientes', 'seguimiento_expedientes', 'sin_oficio', 'elementos', 'informes_tecnicos', 'notificaciones', 'calendario', 'numerario', 'ppi', 'personal']);
+      setAllowedModules(['dashboard', 'expedientes', 'seguimiento_expedientes', 'sin_oficio', 'elementos', 'sala_secuestros', 'informes_tecnicos', 'notificaciones', 'calendario', 'numerario', 'ppi', 'personal']);
       setCanAdminModules(false);
     }
   };
